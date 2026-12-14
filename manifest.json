@@ -1,0 +1,9 @@
+{
+  "name": "Apex AI Trading Terminal",
+  "short_name": "Apex AI",
+  "start_url": "./apex_pipnex_app.html",
+  "display": "standalone",
+  "background_color": "#09090d",
+  "theme_color": "#7c3aed",
+  "description": "Apex AI Trading Terminal with MT5 Bridge, Live MTF SMC & Strategy Backtester"
+}
