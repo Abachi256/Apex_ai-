@@ -1484,6 +1484,7 @@
             <summary class="cursor-pointer hover:text-slate-200 select-none">Advanced: Optional Live Execution Bridge URL</summary>
             <div class="mt-2">
               <input id="setBridge" type="url" placeholder="Optional: https://your-mt5-bridge.example.com" class="w-full bg-[#181820] border border-white/10 rounded-xl px-3 py-2 text-white font-mono-num text-xs" />
+              <p id="pairCodeNote" class="hidden text-[11px] text-slate-400 mt-1.5">Phone / tunnel pairing code (type it on your phone when asked): <b id="pairCodeVal" class="font-mono-num text-violet-300 tracking-widest"></b></p>
             </div>
           </details>
         </div>
@@ -1532,9 +1533,13 @@
       </div>
 
       <div class="px-card p-5 space-y-2.5">
-        <h2 class="text-base font-bold text-white">Gemini API Key (Vision &amp; Voice Brain)</h2>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold text-white">Gemini API Key (Vision &amp; Voice Brain)</h2>
+          <span id="setGeminiStatus" class="text-[11px] font-semibold text-slate-400">Not set</span>
+        </div>
         <input id="setGeminiKey" type="password" placeholder="AIzaSy..." class="w-full bg-[#181820] border border-white/10 rounded-xl px-3 py-2 text-white font-mono-num text-xs" />
-        <button id="setSaveGeminiBtn" class="w-full py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-semibold text-xs">Save Gemini Key</button>
+        <button id="setSaveGeminiBtn" class="w-full py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-semibold text-xs">Save &amp; Test Gemini 4 Hydrogen Key</button>
+        <div id="setGeminiErrMsg" class="hidden text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-black/30 border border-white/10"></div>
       </div>
     </section>
 
@@ -1727,6 +1732,7 @@
       candles: [],
       zones: [],
       geminiKey: '',
+      geminiModel: 'gemini-4-hydrogen',
       uploadB64: null,
       uploadMime: 'image/png',
       mt5: { mode: 'bridge', login: '', server: '', password: '', bridgeUrl: '', metaToken: '', metaAccountId: '', metaRegion: 'london', connected: false, balance: null, equity: null },
@@ -1736,10 +1742,12 @@
     try {
       const gk = localStorage.getItem('apex_px_gemini');
       if (gk) state.geminiKey = gk;
+      const gm = localStorage.getItem('apex_px_gemini_model');
+      if (gm) state.geminiModel = gm;
       const m5 = localStorage.getItem('apex_px_mt5');
-      if (m5) { const parsedM5 = JSON.parse(m5); const hasMeta = parsedM5.mode === 'metaapi' && parsedM5.metaToken && parsedM5.metaAccountId; if (!parsedM5.bridgeUrl && !hasMeta) { parsedM5.connected = false; parsedM5.balance = null; } state.mt5 = { ...state.mt5, ...parsedM5 }; }
+      if (m5) { const parsedM5 = JSON.parse(m5); delete parsedM5.password; const hasMeta = parsedM5.mode === 'metaapi' && parsedM5.metaToken && parsedM5.metaAccountId; if (!parsedM5.bridgeUrl && !hasMeta) { parsedM5.connected = false; parsedM5.balance = null; } state.mt5 = { ...state.mt5, ...parsedM5 }; }
         const accts = localStorage.getItem('apex_px_mt5_accounts');
-        if (accts) { const pAccts = JSON.parse(accts); if (Array.isArray(pAccts)) state.mt5Accounts = pAccts.slice(0, 10); }
+        if (accts) { const pAccts = JSON.parse(accts); if (Array.isArray(pAccts)) { state.mt5Accounts = pAccts.slice(0, 10).map(a => { const c = { ...a }; delete c.password; return c; }); try { localStorage.setItem('apex_px_mt5_accounts', JSON.stringify(state.mt5Accounts)); localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(JSON.parse(m5 || '{}')))); } catch (e2) {} } }
     } catch (e) {}
 
     function toast(msg, tone = 'violet') {
@@ -1804,11 +1812,11 @@
       } else {
         keys.forEach(k => {
           const p = PAIRS[k];
-          const pos = p.chg >= 0;
+          const pos = (Number(p.chg) || 0) >= 0;
           [0, 1].forEach(copyIdx => {
             const pxEl = row.querySelector(`[data-mp-px="${k}-${copyIdx}"]`);
             const chgEl = row.querySelector(`[data-mp-chg="${k}-${copyIdx}"]`);
-            if (pxEl) pxEl.textContent = p.price.toFixed(p.dec);
+            if (pxEl) pxEl.textContent = (p.price != null && Number.isFinite(Number(p.price))) ? Number(p.price).toFixed(p.dec) : '—';
             if (chgEl) {
               chgEl.textContent = `${pos ? '+' : ''}${p.chg.toFixed(2)}%`;
               chgEl.className = `text-[10px] font-mono-num ${pos ? 'text-emerald-400' : 'text-rose-400'}`;
@@ -1830,12 +1838,14 @@
     }
 
     function updateSignalOfDay() {
-      const sym = isWeekend() ? 'BTCUSD' : 'XAUUSD';
+      let sym = isWeekend() ? 'BTCUSD' : 'XAUUSD';
+      if (!state.pulseLiveMetrics?.[sym] && !(PAIRS[sym]?.price > 0)) sym = 'BTCUSD';
       const p = PAIRS[sym] || PAIRS.BTCUSD;
       const m = state.pulseLiveMetrics?.[sym];
       const dec = p.dec;
-      const isBuy = m ? (m.dir === 'BUY') : (p.chg >= 0);
-      const px = m ? m.entry : p.price;
+      const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
+      const px = m ? m.entry : Number(p.price);
+      if (!(px > 0)) return;
       const atr = m ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.004;
       const minE = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
       const maxE = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
@@ -2425,7 +2435,7 @@
         equity: acct.equity ?? null
       };
       state.mt5Accounts = [clean, ...(state.mt5Accounts || []).filter(x => mt5AcctKey(x) !== key)].slice(0, 10);
-      try { localStorage.setItem('apex_px_mt5_accounts', JSON.stringify(state.mt5Accounts)); } catch (e) {}
+      try { localStorage.setItem('apex_px_mt5_accounts', JSON.stringify(state.mt5Accounts.map(safeMt5))); } catch (e) {}
       renderSavedMt5Accounts();
     }
 
@@ -2460,37 +2470,91 @@
       if (typeof setMt5Mode === 'function') setMt5Mode(a.mode || 'bridge');
       if (document.getElementById('setLogin')) document.getElementById('setLogin').value = a.login || '';
       if (document.getElementById('setServer')) document.getElementById('setServer').value = a.server || '';
-      if (document.getElementById('setPass')) document.getElementById('setPass').value = a.password || '';
+      if (document.getElementById('setPass')) document.getElementById('setPass').value = '';
       if (document.getElementById('setBridge')) document.getElementById('setBridge').value = a.bridgeUrl || '';
       if (document.getElementById('setMetaToken')) document.getElementById('setMetaToken').value = a.metaToken || '';
       if (document.getElementById('setMetaAcctId')) document.getElementById('setMetaAcctId').value = a.metaAccountId || '';
       if (document.getElementById('setMetaRegion')) document.getElementById('setMetaRegion').value = a.metaRegion || 'london';
-      try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+      try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
       syncMt5UI();
       toast(`Switched to #${a.login || a.metaAccountId.slice(0,8)} — syncing live balance...`, 'violet');
+      if ((a.mode || 'bridge') === 'bridge' && state.mt5.bridgeUrl && a.login && a.server) {
+        try {
+          await ensureBridgeSessionToken();
+          const rs = await fetch(`${state.mt5.bridgeUrl.replace(/\/$/, '')}/mt5/login-saved`, {
+            method: 'POST', headers: mt5Headers(),
+            body: JSON.stringify({ login: Number(a.login), server: a.server })
+          });
+          if (!rs.ok) toast('No saved login for that account on your PC. Enter its password once in Settings.', 'rose');
+        } catch (e) {}
+      }
       await refreshMt5Balance(true);
     };
 
     window.removeMt5Account = function(idx) {
       state.mt5Accounts.splice(idx, 1);
-      try { localStorage.setItem('apex_px_mt5_accounts', JSON.stringify(state.mt5Accounts)); } catch (e) {}
+      try { localStorage.setItem('apex_px_mt5_accounts', JSON.stringify(state.mt5Accounts.map(safeMt5))); } catch (e) {}
       syncMt5UI();
       toast('Removed saved MT5 account', 'violet');
     };
 
-    let bridgeSessionToken = '';
-    async function ensureBridgeSessionToken() {
-      if (bridgeSessionToken || !state.mt5.bridgeUrl) return bridgeSessionToken;
-      try {
-        const base = state.mt5.bridgeUrl.replace(/\/$/, '');
-        const r = await fetch(`${base}/auth/session`, { headers: { 'ngrok-skip-browser-warning': 'true' } });
-        if (r.ok) {
-          const d = await r.json();
-          if (d.session_token) bridgeSessionToken = d.session_token;
-        }
-      } catch (e) {}
-      return bridgeSessionToken;
+    // Escape text before putting it into innerHTML (AI replies, server errors and user input are untrusted).
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     }
+    window.escapeHtml = escapeHtml;
+
+    // The MT5 password lives only in memory (and, encrypted, in the PC's vault) - never in browser storage.
+    function safeMt5(m) {
+      const c = { ...m };
+      delete c.password;
+      return c;
+    }
+
+    let bridgeSessionToken = '';
+    let pairingPromise = null;
+    async function ensureBridgeSessionToken(baseUrl) {
+      const root = baseUrl || state.mt5.bridgeUrl;
+      if (bridgeSessionToken || !root) return bridgeSessionToken;
+      if (pairingPromise) return pairingPromise;
+      pairingPromise = (async () => {
+        const base = root.replace(/\/$/, '');
+        const getSession = (pairCode) => {
+          const h = { 'ngrok-skip-browser-warning': 'true' };
+          if (pairCode) h['X-Apex-Pair'] = pairCode;
+          return fetch(`${base}/auth/session`, { headers: h });
+        };
+        try {
+          let r = await getSession('');
+          if (r.status === 401) {
+            // Phone / tunnel access: the PC shows a pairing code in Settings.
+            const code = (window.prompt('Enter the pairing code shown in Apex Settings on your PC:') || '').trim();
+            if (code) r = await getSession(code);
+          }
+          if (r.ok) {
+            const d = await r.json();
+            if (d.session_token) bridgeSessionToken = d.session_token;
+          } else if (r.status === 429) {
+            toast('Too many wrong pairing codes. Wait 5 minutes.', 'rose');
+          }
+        } catch (e) {}
+        return bridgeSessionToken;
+      })();
+      try { return await pairingPromise; } finally { pairingPromise = null; }
+    }
+
+    // On the PC itself, show the pairing code so it can be typed on a phone.
+    (async function showPairCode() {
+      try {
+        if (location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') return;
+        const r = await fetch(`${location.origin}/auth/pair-code`);
+        if (!r.ok) return;
+        const d = await r.json();
+        const note = document.getElementById('pairCodeNote');
+        const val = document.getElementById('pairCodeVal');
+        if (note && val && d.pair_code) { val.textContent = d.pair_code; note.classList.remove('hidden'); }
+      } catch (e) {}
+    })();
 
     function mt5Headers() {
       const h = { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true' };
@@ -2547,6 +2611,29 @@
       return clean;
     }
 
+    async function refreshMetaApiQuotes() {
+      if (state.mt5.mode !== 'metaapi' || !state.mt5.connected || !state.mt5.metaToken || !state.mt5.metaAccountId) return;
+      const base = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}`;
+      const syms = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
+      await Promise.all(syms.map(async pair => {
+        try {
+          const sym = await resolveMetaSymbol(pair);
+          const r = await fetch(`${base}/symbols/${encodeURIComponent(sym)}/current-price`, {
+            headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken }
+          });
+          if (!r.ok) return;
+          const q = await r.json().catch(() => ({}));
+          const mid = (Number(q.bid) > 0 && Number(q.ask) > 0) ? (Number(q.bid) + Number(q.ask)) / 2 : (Number(q.ask) || Number(q.bid) || 0);
+          if (mid > 0 && PAIRS[pair]) {
+            PAIRS[pair].price = mid;
+            PAIRS[pair].bid = Number(q.bid) || mid;
+            PAIRS[pair].ask = Number(q.ask) || mid;
+          }
+        } catch (e) {}
+      }));
+      if (typeof renderTicker === 'function') renderTicker();
+    }
+
     async function refreshMt5Balance(showToast = false) {
       if (!state.mt5.connected) return false;
       if (state.mt5.mode === 'metaapi') {
@@ -2560,8 +2647,9 @@
           state.mt5.equity = d.equity ?? null;
           state.mt5.login = d.login ? String(d.login) : state.mt5.login;
           state.mt5.server = d.server || state.mt5.server || 'MetaApi Cloud';
-          try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+          try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
           syncMt5UI();
+          refreshMetaApiQuotes().catch(() => {});
           if (showToast) toast(`Live MetaApi balance: $${Number(state.mt5.balance).toFixed(2)}`, 'emerald');
           return true;
         } catch (err) {
@@ -2572,18 +2660,25 @@
       if (!state.mt5.bridgeUrl) return false;
       const base = state.mt5.bridgeUrl.replace(/\/$/, '');
       try {
-        let r = await fetch(`${base}/mt5/account`, { headers: { 'ngrok-skip-browser-warning': 'true' } });
-        if (r.status === 404 && state.mt5.login && state.mt5.server && state.mt5.password) {
-          r = await fetch(`${base}/mt5/login`, {
-            method: 'POST', headers: mt5Headers(),
-            body: JSON.stringify({ login: Number(state.mt5.login), server: state.mt5.server, password: state.mt5.password })
-          });
+        await ensureBridgeSessionToken();
+        let r = await fetch(`${base}/mt5/account`, { headers: mt5Headers() });
+        if (r.status === 401) bridgeSessionToken = '';
+        if (r.status === 404 && state.mt5.login && state.mt5.server) {
+          r = state.mt5.password
+            ? await fetch(`${base}/mt5/login`, {
+                method: 'POST', headers: mt5Headers(),
+                body: JSON.stringify({ login: Number(state.mt5.login), server: state.mt5.server, password: state.mt5.password })
+              })
+            : await fetch(`${base}/mt5/login-saved`, {
+                method: 'POST', headers: mt5Headers(),
+                body: JSON.stringify({ login: Number(state.mt5.login), server: state.mt5.server })
+              });
         }
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.account) throw new Error(d.detail || d.error || 'Unable to read live balance');
         state.mt5.balance = d.account.balance ?? state.mt5.balance;
         state.mt5.equity = d.account.equity ?? state.mt5.equity;
-        try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+        try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
         syncMt5UI();
         if (showToast) toast(`Live MT5 balance: $${Number(state.mt5.balance).toFixed(2)}`, 'emerald');
         return true;
@@ -2614,18 +2709,41 @@
           else if (ot.includes('BUY STOP')) actionType = 'ORDER_TYPE_BUY_STOP';
           else if (ot.includes('SELL STOP')) actionType = 'ORDER_TYPE_SELL_STOP';
 
+          const slNumRaw = parseFirstNumJs(sl);
+          const tpNumRaw = parseFirstNumJs(tp);
+          const entryNumRaw = parseFirstNumJs(entry);
+          if ((ot.includes('LIMIT') || ot.includes('STOP')) && !(entryNumRaw > 0)) {
+            throw new Error('Entry price is 0.00 — wait for live price or tap Scan first');
+          }
+          let digits = getPairDecimals(pair, entryNumRaw || 100);
+          let bid = 0, ask = 0;
+          try {
+            const acctBase = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}`;
+            const [spR, prR] = await Promise.all([
+              fetch(`${acctBase}/symbols/${encodeURIComponent(sym)}/specification`, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } }),
+              fetch(`${acctBase}/symbols/${encodeURIComponent(sym)}/current-price`, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } })
+            ]);
+            if (spR.ok) { const sp = await spR.json().catch(() => ({})); if (Number.isFinite(sp.digits)) digits = sp.digits; }
+            if (prR.ok) { const pr = await prR.json().catch(() => ({})); bid = Number(pr.bid) || 0; ask = Number(pr.ask) || 0; }
+          } catch (e) {}
+          const roundD = v => Number(Number(v).toFixed(digits));
+          let finalAction = actionType;
+          let entryNum = entryNumRaw > 0 ? roundD(entryNumRaw) : 0;
+          if (ask > 0 && bid > 0 && entryNum > 0) {
+            if (actionType === 'ORDER_TYPE_BUY_LIMIT' && entryNum >= ask) finalAction = 'ORDER_TYPE_BUY';
+            else if (actionType === 'ORDER_TYPE_SELL_LIMIT' && entryNum <= bid) finalAction = 'ORDER_TYPE_SELL';
+            else if (actionType === 'ORDER_TYPE_BUY_STOP' && entryNum <= ask) finalAction = 'ORDER_TYPE_BUY';
+            else if (actionType === 'ORDER_TYPE_SELL_STOP' && entryNum >= bid) finalAction = 'ORDER_TYPE_SELL';
+          }
           const payload = {
-            actionType,
+            actionType: finalAction,
             symbol: sym,
             volume: Math.max(0.01, Number(lots) || 0.01),
             comment: 'Apex AI'
           };
-          const slNum = parseFirstNumJs(sl);
-          const tpNum = parseFirstNumJs(tp);
-          const entryNum = parseFirstNumJs(entry);
-          if (slNum) payload.stopLoss = slNum;
-          if (tpNum) payload.takeProfit = tpNum;
-          if ((ot.includes('LIMIT') || ot.includes('STOP')) && entryNum) payload.openPrice = entryNum;
+          if (slNumRaw > 0) payload.stopLoss = roundD(slNumRaw);
+          if (tpNumRaw > 0) payload.takeProfit = roundD(tpNumRaw);
+          if ((finalAction.includes('LIMIT') || finalAction.includes('STOP')) && entryNum > 0) payload.openPrice = entryNum;
 
           const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/trade`;
           const tickets = [];
@@ -2774,9 +2892,9 @@
       const res = await sendMt5Order({ pair: sym, orderType: otype, entry, sl, tp, lots, count: state.autoTradeCount });
       if (res.ok) {
         const tix = (res.data?.tickets || []).join(', ');
-        log.innerHTML = `<div class="text-emerald-300">[${new Date().toLocaleTimeString()}] FILLED ${otype} x${state.autoTradeCount} (${lots} lots) on ${res.data?.symbol || sym} #${tix}</div>` + log.innerHTML;
+        log.innerHTML = `<div class="text-emerald-300">[${new Date().toLocaleTimeString()}] FILLED ${otype} x${state.autoTradeCount} (${lots} lots) on ${escapeHtml(res.data?.symbol || sym)} #${escapeHtml(tix)}</div>` + log.innerHTML;
       } else {
-        log.innerHTML = `<div class="text-rose-400">[${new Date().toLocaleTimeString()}] FAILED ${otype} on ${sym}: ${res.error}</div>` + log.innerHTML;
+        log.innerHTML = `<div class="text-rose-400">[${new Date().toLocaleTimeString()}] FAILED ${otype} on ${escapeHtml(sym)}: ${escapeHtml(res.error)}</div>` + log.innerHTML;
       }
     });
 
@@ -3098,7 +3216,7 @@
       document.getElementById('resConfluenceList').innerHTML = res.confluences.map(c => `
         <div class="rounded-xl px-3 py-2.5 bg-emerald-950/20 border border-emerald-500/25 flex items-center gap-2.5 text-slate-200">
           <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
-          <span>${c}</span>
+          <span>${escapeHtml(c)}</span>
         </div>
       `).join('');
 
@@ -3151,9 +3269,9 @@
           <div class="px-inner p-3 space-y-1">
             <div class="text-xs font-bold text-white flex items-center gap-1.5">
               <i data-lucide="${icon}" class="w-3.5 h-3.5 text-violet-400"></i>
-              <span>${title}</span>
+              <span>${escapeHtml(title)}</span>
             </div>
-            <p class="text-[11px] text-slate-300 leading-relaxed">${txt}</p>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(txt)}</p>
           </div>
         `).join('');
       }
@@ -3163,10 +3281,10 @@
       document.getElementById('perTfBreakdownBox').innerHTML = res.tfNotes.map((n, idx) => `
         <div class="px-card p-4 space-y-1.5">
           <div class="flex items-center gap-2">
-            <span class="px-2.5 py-0.5 rounded-full ${idx === 0 ? 'bg-violet-600 text-white' : 'bg-[#1f1f2b] text-slate-200'} text-[10px] font-bold">${n.tag}</span>
+            <span class="px-2.5 py-0.5 rounded-full ${idx === 0 ? 'bg-violet-600 text-white' : 'bg-[#1f1f2b] text-slate-200'} text-[10px] font-bold">${escapeHtml(n.tag)}</span>
             <span class="text-xs font-bold text-white">Analysis</span>
           </div>
-          <p class="text-xs text-slate-300 leading-relaxed">${n.text}</p>
+          <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(n.text)}</p>
         </div>
       `).join('');
 
@@ -3203,12 +3321,15 @@
         if (state.geminiKey && images.length > 0) {
           const prompt = `Analyze ${isMtf ? `these ${images.length} multi-timeframe charts (${tfs.htf} HTF, ${tfs.mtf} MTF, ${tfs.ltf} LTF)` : 'this chart'} for ${pair} using the ${state.uploadStrat} strategy. Read exact price levels, Swing Highs (SH), Swing Lows (SL), BOS, CHoCH, Order Blocks, FVGs, and key support/resistance from the chart(s). Ensure strict directional consistency: if dir is SHORT, then SL > Entry > TP1 > TP2; if dir is LONG, then TP2 > TP1 > Entry > SL. Decide whether the best order is MARKET, BUY LIMIT, SELL LIMIT, BUY STOP, or SELL STOP based on current price location vs the entry zone. Reply ONLY with valid JSON: {"bias":"Bullish or Bearish","mtfAlign":"Yes or No","ltfValid":"Yes or No","dir":"LONG or SHORT","orderType":"MARKET|BUY LIMIT|SELL LIMIT|BUY STOP|SELL STOP","orderCond":"short reason","entry":"number","sl":"number","tp1":"number","tp2":"number","confidence":85,"confluences":["HTF Trend Alignment","Structure Confirmation","Liquidity Confluence","Entry Confirmation"],"reasoning":"concise institutional reasoning","htfNote":"exact HTF swings, BOS/CHoCH, and levels","mtfNote":"exact MTF pullback and zone confirmation","ltfNote":"exact LTF entry trigger and invalidation"}`;
           const parts = [{ text: prompt }, ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.b64 } }))];
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ contents: [{ parts }] })
           });
-          if (r.ok) {
+          if (!r.ok) {
+            const errJson = await r.json().catch(() => ({}));
+            toast(`Gemini 3.8 Vision error: ${errJson?.error?.message || r.status}`, 'rose');
+          } else {
             const d = await r.json();
             const raw = d?.candidates?.[0]?.content?.parts?.[0]?.text || '';
             const jm = raw.match(/\{[\s\S]*\}/);
@@ -3349,6 +3470,7 @@
       toast(`Logged ${a.pair} ${a.orderType} @ ${a.entry} to Trade Journal`, 'emerald');
     });
 
+    window._resChatHistory = [];
     document.getElementById('resChatSendBtn')?.addEventListener('click', async () => {
       const inp = document.getElementById('resChatInp');
       const log = document.getElementById('resChatLog');
@@ -3356,24 +3478,37 @@
       if (!q || !state.lastAnalysis) return;
       inp.value = '';
       log.classList.remove('hidden');
-      log.innerHTML += `<div class="p-2.5 rounded-xl bg-violet-600/20 border border-violet-500/30 text-slate-100"><b>You:</b> ${q}</div>`;
+      log.innerHTML += `<div class="p-2.5 rounded-xl bg-violet-600/20 border border-violet-500/30 text-slate-100"><b>You:</b> ${escapeHtml(q)}</div>`;
       const a = state.lastAnalysis;
-      let ans = `For ${a.pair} (${a.orderType} @ ${a.entry}, SL ${a.sl}, TP1 ${a.tp1}), keep risk at 1% and wait for candle close confirmation inside the zone before scaling.`;
+      let ans = '';
       if (state.geminiKey) {
         try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
+          window._resChatHistory.push({ role: 'user', parts: [{ text: q }] });
+          if (window._resChatHistory.length > 16) window._resChatHistory = window._resChatHistory.slice(-16);
+          const sysPrompt = `You are a seasoned institutional trading mentor and SMC/price-action guru talking one-on-one with a trader. Speak naturally, directly, and conversationally—like a sharp human desk partner, never robotic or repetitive, and never repeating canned disclaimers or asking repetitive follow-up questions. Current setup on screen: ${a.pair} | Strategy: ${a.strat} | Order: ${a.orderType} | Entry: ${a.entry} | SL: ${a.sl} | TP1: ${a.tp1} | TP2: ${a.tp2} | Bias: ${a.bias} | Reasoning: ${a.reasoning}. Give real institutional insight (liquidity, structure, invalidation, execution timing, and risk).`;
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text: `Context: ${a.pair} ${a.strat} ${a.orderType}, Entry ${a.entry}, SL ${a.sl}, TP1 ${a.tp1}, TP2 ${a.tp2}. Reasoning: ${a.reasoning}. User question: ${q}. Reply concisely in 2-3 sentences.` }] }] })
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: sysPrompt }] },
+              contents: window._resChatHistory,
+              generationConfig: { temperature: 0.75, maxOutputTokens: 600 }
+            })
           });
-          if (r.ok) {
-            const d = await r.json();
-            const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-            if (txt) ans = txt;
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(d?.error?.message || `HTTP ${r.status}`);
+          const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (txt) {
+            ans = txt;
+            window._resChatHistory.push({ role: 'model', parts: [{ text: txt }] });
           }
-        } catch (e) {}
+        } catch (e) {
+          ans = `Gemini 3.8 error: ${e.message}`;
+        }
+      } else {
+        ans = 'Add your Gemini API Key in Settings to chat with Gemini 3.8 about this setup.';
       }
-      log.innerHTML += `<div class="p-2.5 rounded-xl bg-[#181822] border border-white/10 text-slate-200"><b>Apex AI:</b> ${ans}</div>`;
+      log.innerHTML += `<div class="p-2.5 rounded-xl bg-[#181822] border border-white/10 text-slate-200 whitespace-pre-wrap"><b>Apex AI:</b> ${escapeHtml(ans)}</div>`;
       log.scrollTop = log.scrollHeight;
     });
 
@@ -3413,43 +3548,60 @@
       toast(`Activated: ${name}`, 'emerald');
     });
 
+    window._apexChatHistory = [];
     async function askApexAssistant(queryText) {
       const q = String(queryText || '').trim();
       if (!q) return;
       const box = document.getElementById('voiceTranscriptBox');
       const badge = document.getElementById('voiceStatusBadge');
       box.classList.remove('hidden');
-      box.innerHTML = `<div><strong>You:</strong> ${q}</div><div class="text-slate-400">Thinking...</div>`;
+      const pendingId = 'apexPending_' + Date.now();
+      box.innerHTML += `<div class="mt-2 pt-2 border-t border-white/5"><strong>You:</strong> ${escapeHtml(q)}</div><div id="${pendingId}" class="text-slate-400 mt-1">Thinking...</div>`;
+      box.scrollTop = box.scrollHeight;
       if (badge) { badge.textContent = 'Thinking...'; badge.className = 'px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 font-semibold text-[11px]'; }
 
       const mt5Ctx = state.mt5.connected
-        ? `MT5 Connected (#${state.mt5.login}, ${state.mt5.server}), Balance: $${Number(state.mt5.balance || 0).toFixed(2)}, Equity: $${Number(state.mt5.equity ?? state.mt5.balance ?? 0).toFixed(2)}.`
+        ? `MT5 Connected (#${state.mt5.login || state.mt5.metaAccountId || 'Cloud'}, ${state.mt5.mode === 'metaapi' ? 'MetaApi Cloud' : state.mt5.server}), Balance: $${Number(state.mt5.balance || 0).toFixed(2)}, Equity: $${Number(state.mt5.equity ?? state.mt5.balance ?? 0).toFixed(2)}.`
         : 'MT5 Disconnected.';
       const pxCtx = `BTCUSD=${PAIRS.BTCUSD?.price}, ETHUSD=${PAIRS.ETHUSD?.price}, SOLUSD=${PAIRS.SOLUSD?.price}, XAUUSD=${PAIRS.XAUUSD?.price}, EURUSD=${PAIRS.EURUSD?.price}.`;
+      const lastCtx = state.lastAnalysis
+        ? `Last Chart Analysis: ${state.lastAnalysis.pair} ${state.lastAnalysis.orderType} @ ${state.lastAnalysis.entry}, SL ${state.lastAnalysis.sl}, TP1 ${state.lastAnalysis.tp1} (${state.lastAnalysis.strat}).`
+        : '';
       const nextEv = MACRO_NEWS.find(n => new Date(n.iso).getTime() > Date.now());
       const newsCtx = nextEv ? `Next HIGH-impact release: ${nextEv.title} on ${new Date(nextEv.iso).toLocaleDateString()}.` : 'No HIGH-impact news in next 30 days.';
 
       let reply = '';
       if (state.geminiKey) {
         try {
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
+          window._apexChatHistory.push({ role: 'user', parts: [{ text: q }] });
+          if (window._apexChatHistory.length > 20) window._apexChatHistory = window._apexChatHistory.slice(-20);
+          const sysPrompt = `You are Apex AI—an elite institutional trader, macro analyst, and Smart Money Concepts (SMC) mentor having a natural, human conversation. Speak like a sharp, grounded trading partner: clear, direct, insightful, and conversational. Never sound robotic, never repeat canned templates, and never ask repetitive follow-up questions at the end of every reply. Explain *why* price moves (liquidity pools, inducement, HTF/MTF/LTF structure, displacement, killzones, risk management, and psychology) tailored to the trader's question. Live terminal context: ${mt5Ctx} ${pxCtx} ${lastCtx} ${newsCtx}`;
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{ parts: [{ text: `You are Apex AI, a concise trading assistant. Live context: ${mt5Ctx} ${pxCtx} ${newsCtx} Answer the user clearly in 2-4 sentences:\nUser: ${q}` }] }]
+              system_instruction: { parts: [{ text: sysPrompt }] },
+              contents: window._apexChatHistory,
+              generationConfig: { temperature: 0.75, maxOutputTokens: 700 }
             })
           });
           const d = await r.json().catch(() => ({}));
           reply = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-          if (!r.ok || !reply) throw new Error(d?.error?.message || 'Gemini request failed');
+          if (!r.ok || !reply) throw new Error(d?.error?.message || `HTTP ${r.status}`);
+          window._apexChatHistory.push({ role: 'model', parts: [{ text: reply }] });
         } catch (err) {
-          reply = `Gemini error: ${err.message}. Live BTCUSD is ${PAIRS.BTCUSD?.price || '—'}. ${mt5Ctx}`;
+          reply = `Gemini 3.8 error: ${err.message}. (${mt5Ctx})`;
         }
       } else {
-        reply = `Live BTCUSD is ${PAIRS.BTCUSD?.price || '—'}. ${mt5Ctx} ${newsCtx} (Add your free Gemini API Key in Settings for full AI answers.)`;
+        reply = `Add your Gemini API Key in Settings to unlock full Gemini 3.8 guru chat. (${mt5Ctx} ${pxCtx})`;
       }
 
-      box.innerHTML = `<div><strong>You:</strong> ${q}</div><div><strong class="text-violet-300">Apex AI:</strong> ${reply}</div>`;
+      const pendingEl = document.getElementById(pendingId);
+      if (pendingEl) {
+        pendingEl.className = 'mt-1 whitespace-pre-wrap text-slate-200';
+        pendingEl.innerHTML = `<strong class="text-violet-300">Apex AI:</strong> ${escapeHtml(reply)}`;
+      }
+      box.scrollTop = box.scrollHeight;
       if (badge) { badge.textContent = 'Active'; badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 font-semibold text-[11px]'; }
       if ('speechSynthesis' in window) {
         try {
@@ -3530,10 +3682,68 @@
     });
     calcPositionSize();
 
-    document.getElementById('setSaveGeminiBtn').addEventListener('click', () => {
-      state.geminiKey = document.getElementById('setGeminiKey').value.trim();
-      try { localStorage.setItem('apex_px_gemini', state.geminiKey); } catch (e) {}
-      toast('Gemini API key saved', 'emerald');
+    function syncGeminiStatusUI(msg, cls) {
+      const el = document.getElementById('setGeminiStatus');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.className = `text-[11px] font-semibold ${cls || 'text-slate-400'}`;
+        return;
+      }
+      if (state.geminiKey) {
+        el.textContent = `Saved (${state.geminiKey.slice(0, 6)}...)`;
+        el.className = 'text-[11px] font-semibold text-emerald-400';
+      } else {
+        el.textContent = 'Not set';
+        el.className = 'text-[11px] font-semibold text-rose-400';
+      }
+    }
+
+    document.getElementById('setSaveGeminiBtn').addEventListener('click', async () => {
+      const key = document.getElementById('setGeminiKey').value.trim();
+      const errBox = document.getElementById('setGeminiErrMsg');
+      state.geminiKey = key;
+      try { localStorage.setItem('apex_px_gemini', key); } catch (e) {}
+      if (!key) {
+        syncGeminiStatusUI('Cleared', 'text-slate-400');
+        if (errBox) errBox.classList.add('hidden');
+        toast('Gemini API key cleared', 'amber');
+        return;
+      }
+      syncGeminiStatusUI('Testing Gemini...', 'text-amber-300');
+      if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-black/30 border border-white/10 text-amber-300'; errBox.textContent = 'Testing connection to Gemini 4 Hydrogen...'; }
+      const candidates = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+      let lastErr = '';
+      let matchedModel = '';
+      for (const mdl of candidates) {
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply OK' }] }], generationConfig: { maxOutputTokens: 64 } })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok) {
+            matchedModel = mdl;
+            break;
+          }
+          lastErr = d?.error?.message || `HTTP ${r.status}`;
+          if (r.status === 400 || r.status === 401 || r.status === 403) break;
+        } catch (e) {
+          lastErr = e.message || 'Network error';
+        }
+      }
+      if (matchedModel) {
+        state.geminiModel = matchedModel;
+        try { localStorage.setItem('apex_px_gemini_model', matchedModel); } catch (e) {}
+        syncGeminiStatusUI(`${matchedModel} Verified ✓`, 'text-emerald-400');
+        if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'; errBox.textContent = `Connected and verified using ${matchedModel}.`; }
+        toast(`Gemini verified (${matchedModel})!`, 'emerald');
+      } else {
+        syncGeminiStatusUI('Saved (Check Error)', 'text-rose-400');
+        if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300'; errBox.textContent = `Error: ${lastErr}`; }
+        toast(`Gemini test failed: ${lastErr}`, 'rose');
+      }
     });
 
     document.getElementById('setConnectBtn').addEventListener('click', async () => {
@@ -3610,7 +3820,7 @@
           toast(`MetaApi Failed: ${err.message}`, 'rose');
         }
         if (document.getElementById('setSaveCreds').checked) {
-          try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+          try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
         }
         syncMt5UI();
         return;
@@ -3624,6 +3834,7 @@
       const bridgeUrl = document.getElementById('setBridge').value.trim() || (isHostedBridge ? location.origin : '');
       if (bridgeUrl && (bridgeUrl.startsWith('https://') || isLocalOrigin)) {
         try {
+          await ensureBridgeSessionToken(bridgeUrl);
           let d = null;
           if (login && server && password) {
             const r = await fetch(`${bridgeUrl.replace(/\/$/, '')}/mt5/login`, {
@@ -3666,7 +3877,7 @@
         toast('MT5 Connection Failed: Live Bridge URL required', 'rose');
       }
       if (document.getElementById('setSaveCreds').checked) {
-        try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+        try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
       }
       syncMt5UI();
     });
@@ -3682,6 +3893,7 @@
         return false;
       }
       try {
+        await ensureBridgeSessionToken(bridgeUrl);
         const r = await fetch(`${bridgeUrl.replace(/\/$/, '')}/mt5/account`, { headers: mt5Headers() });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.connected || !d.account) throw new Error(d.detail || 'MT5 is not logged in on PC');
@@ -3701,7 +3913,7 @@
           msg.className = 'text-xs text-emerald-400';
         }
         saveMt5AccountProfile(state.mt5);
-        try { localStorage.setItem('apex_px_mt5', JSON.stringify(state.mt5)); } catch (e) {}
+        try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
         syncMt5UI();
         if (!silent) toast(`Connected to open PC MT5 #${state.mt5.login}!`, 'emerald');
         return true;
@@ -3805,9 +4017,9 @@
       const res = await sendMt5Order({ pair: sym, orderType: sotdType, entry: minE, sl, tp, lots, count: cnt });
       if (res.ok) {
         const tix = (res.data?.tickets || []).join(', ');
-        document.getElementById('sotdLastRun').innerHTML = `<span class="text-emerald-400 font-semibold">Filled in MT5 — ${cnt}x ${sotdType} (${lots} lots) on ${res.data?.symbol || sym} #${tix}</span>`;
+        document.getElementById('sotdLastRun').innerHTML = `<span class="text-emerald-400 font-semibold">Filled in MT5 — ${cnt}x ${sotdType} (${lots} lots) on ${escapeHtml(res.data?.symbol || sym)} #${escapeHtml(tix)}</span>`;
       } else {
-        document.getElementById('sotdLastRun').innerHTML = `<span class="text-rose-400 font-semibold">Failed: ${res.error}</span>`;
+        document.getElementById('sotdLastRun').innerHTML = `<span class="text-rose-400 font-semibold">Failed: ${escapeHtml(res.error)}</span>`;
       }
     });
 
@@ -3832,23 +4044,46 @@
     document.getElementById('lensPairSel').addEventListener('change', loadTradingViewLens);
     document.getElementById('lensTfSel').addEventListener('change', loadTradingViewLens);
 
-    document.getElementById('lensScanBtn').addEventListener('click', () => {
+    document.getElementById('lensScanBtn').addEventListener('click', async () => {
+      const tvSym = document.getElementById('lensPairSel').value;
+      const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
+      if (!(PAIRS[pair]?.price > 0) && state.mt5.mode === 'metaapi' && state.mt5.connected) {
+        await refreshMetaApiQuotes();
+      }
+      const px = Number(PAIRS[pair]?.price);
+      if (!(px > 0)) {
+        toast(`Live ${pair} price unavailable — connect MetaApi Cloud in Settings first`, 'rose');
+        return;
+      }
       const stepsBox = document.getElementById('lensScanSteps');
       stepsBox.classList.remove('hidden');
       const steps = ['Structure (BOS / CHoCH)', 'Liquidity (24h Highs / Lows)', 'Entry Zone (OB / FVG)', 'Confirmation (Rejection)', 'Event Risk (PPI/CPI/GDP/FOMC/NFP)'];
       stepsBox.innerHTML = steps.map(s => `<div class="flex items-center gap-2 text-emerald-300"><span>✓</span><span>${s} scanned</span></div>`).join('');
 
-      const tvSym = document.getElementById('lensPairSel').value;
-      const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
-      const px = (PAIRS[pair] || PAIRS.BTCUSD).price;
-      const dec = (PAIRS[pair] || PAIRS.BTCUSD).dec;
-      document.getElementById('lensStatusBadge').textContent = 'READY · BUY LIMIT';
-      document.getElementById('lensStatusBadge').className = 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold';
-      document.getElementById('lensThesis').textContent = `Bullish market structure with liquidity sweep below recent low on ${pair}. Looking for pullback into structural demand zone.`;
-      document.getElementById('lensEntry').textContent = `${(px * 0.9975).toFixed(dec)} - ${(px * 0.9985).toFixed(dec)}`;
-      document.getElementById('lensSL').textContent = (px * 0.9935).toFixed(dec);
-      document.getElementById('lensTP').textContent = `${(px * 1.007).toFixed(dec)} / ${(px * 1.012).toFixed(dec)}`;
-      document.getElementById('lensRR').textContent = '1:2.4';
+      const m = state.pulseLiveMetrics?.[pair];
+      const dec = PAIRS[pair].dec;
+      const isBuy = m ? (m.dir === 'BUY') : ((Number(PAIRS[pair].chg) || 0) >= 0);
+      const orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
+      const atr = m ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.0035;
+      const e1 = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
+      const e2 = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
+      const sl = isBuy ? (px - atr * 1.4) : (px + atr * 1.4);
+      const tp1 = isBuy ? (px + atr * 2.8) : (px - atr * 2.8);
+      const tp2 = isBuy ? (px + atr * 4.2) : (px - atr * 4.2);
+
+      document.getElementById('lensStatusBadge').textContent = `READY · ${orderLbl}`;
+      document.getElementById('lensStatusBadge').className = isBuy
+        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
+        : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+      const selEl = document.getElementById('lensOrderSel');
+      if (selEl) selEl.value = orderLbl;
+      document.getElementById('lensThesis').textContent = m
+        ? `Aligned ${m.dir} structure on ${pair} (${m.factors.join(' · ')}). Pullback entry into ${isBuy ? 'demand' : 'supply'} zone.`
+        : `${isBuy ? 'Bullish' : 'Bearish'} market structure on ${pair} at live price ${px.toFixed(dec)}. Pullback into ${isBuy ? 'demand' : 'supply'} zone.`;
+      document.getElementById('lensEntry').textContent = `${Math.min(e1, e2).toFixed(dec)} - ${Math.max(e1, e2).toFixed(dec)}`;
+      document.getElementById('lensSL').textContent = sl.toFixed(dec);
+      document.getElementById('lensTP').textContent = `${tp1.toFixed(dec)} / ${tp2.toFixed(dec)}`;
+      document.getElementById('lensRR').textContent = '1:2.8';
       toast(`Trade Lens scan complete for ${pair}`, 'emerald');
     });
 
@@ -4213,6 +4448,7 @@
     setInterval(renderNews, 1000);
 
     document.getElementById('setGeminiKey').value = state.geminiKey;
+    if (typeof syncGeminiStatusUI === 'function') syncGeminiStatusUI();
     document.getElementById('setLogin').value = state.mt5.login || '';
     document.getElementById('setServer').value = state.mt5.server || '';
     document.getElementById('setPass').value = state.mt5.password || '';
@@ -4225,7 +4461,13 @@
     renderNews();
     syncAutoUI();
     syncMt5UI();
-    if (state.mt5.connected && (state.mt5.bridgeUrl || state.mt5.mode === 'metaapi')) refreshMt5Balance(false);
+    if (state.mt5.mode === 'metaapi' && state.mt5.metaToken && state.mt5.metaAccountId) {
+      state.mt5.connected = true;
+      syncMt5UI();
+      refreshMt5Balance(false);
+    } else if (state.mt5.connected && state.mt5.bridgeUrl) {
+      refreshMt5Balance(false);
+    }
     setInterval(() => { if (state.mt5.connected && (state.mt5.bridgeUrl || state.mt5.mode === 'metaapi')) refreshMt5Balance(false); }, 15000);
     if (window.lucide) lucide.createIcons();
   </script>
