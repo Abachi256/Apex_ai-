@@ -2174,12 +2174,19 @@
       if (!canvas) return;
       const sym = document.getElementById('autoSymbolSel').value;
       const cfg = PAIRS[sym] || PAIRS.BTCUSD;
-      const px = cfg.price;
       const dec = cfg.dec;
-      document.getElementById('autoLivePrice').textContent = px.toFixed(dec);
       document.getElementById('autoWeekendWarn').classList.toggle('hidden', cfg.crypto || !isWeekend());
       document.getElementById('aiAnSym').textContent = sym;
       document.getElementById('aiAnTf').textContent = document.getElementById('autoTfSel').value.toUpperCase();
+      const px = Number(cfg.price);
+      if (!(px > 0)) {
+        document.getElementById('autoLivePrice').textContent = state.mt5.connected ? 'Syncing...' : '—';
+        if (state.mt5.mode === 'metaapi' && state.mt5.connected) {
+          refreshMetaApiQuotes().then(() => { if (Number(PAIRS[sym]?.price) > 0) drawAutoSmcChart(); });
+        }
+        return;
+      }
+      document.getElementById('autoLivePrice').textContent = px.toFixed(dec);
 
       // Update Setup & MT5 inputs
       const liveSig = state.pulseLiveMetrics?.[sym];
@@ -3177,7 +3184,11 @@
         tp1: '—',
         tp2: '—',
         rr: '—',
-        reasoning: customReason || `WAIT / NO TRADE on ${pair}: Connect MT5 Bridge for live MTF SMC analysis or add a Gemini API key to scan uploaded charts. No prices or signals are fabricated.`,
+        reasoning: customReason || (state.geminiKey && state.mt5.connected
+          ? `WAIT / NO TRADE on ${pair}: No confirmed setup returned for this chart yet — try a clearer chart screenshot or switch timeframe.`
+          : (state.mt5.connected
+            ? `WAIT / NO TRADE on ${pair}: MetaApi MT5 is connected. Add/verify your Gemini API key in Settings to scan uploaded charts.`
+            : `WAIT / NO TRADE on ${pair}: Connect MT5 (MetaApi Cloud) or add a Gemini API key in Settings to scan charts.`)),
         tfNotes: isMtf ? [
           { tag: `HTF (${tfs.htf})`, text: 'Awaiting verified live candle structure.' },
           { tag: `MTF (${tfs.mtf})`, text: 'Awaiting verified BOS / CHoCH confirmation.' },
@@ -3330,7 +3341,7 @@
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 1200 } })
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' } })
           });
           if (!r.ok) {
             const errJson = await r.json().catch(() => ({}));
@@ -3340,7 +3351,9 @@
             const raw = (d?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/```json|```/gi, '').trim();
             const jm = raw.match(/\{[\s\S]*\}/);
             if (!jm) {
-              toast('Gemini returned non-JSON — retrying or upload clearer chart', 'amber');
+              toast('Gemini returned non-JSON — try scanning again', 'amber');
+              renderAnalysisResults(buildDeterministicAnalysis(pair, state.uploadStrat, isMtf, tfs, `Gemini response could not be parsed cleanly for ${pair}. Tap New Analysis and scan again.`));
+              return;
             } else {
               const p = JSON.parse(jm[0]);
               const rawSym = String(p.detectedPair || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/M$/, '');
