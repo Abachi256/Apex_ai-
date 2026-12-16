@@ -814,6 +814,7 @@
           <span id="activeStratBadge" class="text-[11px] font-semibold text-violet-300">SMC</span>
         </div>
         <div id="uploadStratChips" class="flex flex-wrap gap-1.5">
+          <button type="button" data-strat="AI Auto-Pick" class="strat-chip px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#181822] border border-white/10 text-slate-300">✨ AI Auto-Pick</button>
           <button type="button" data-strat="SMC" class="strat-chip px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-violet-500/20 border border-violet-500/60 text-violet-200">SMC</button>
           <button type="button" data-strat="Break & Retest" class="strat-chip px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#181822] border border-white/10 text-slate-300">Break &amp; Retest</button>
           <button type="button" data-strat="Trend Following" class="strat-chip px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#181822] border border-white/10 text-slate-300">Trend Following</button>
@@ -3319,59 +3320,81 @@
 
       try {
         if (state.geminiKey && images.length > 0) {
-          const prompt = `Analyze ${isMtf ? `these ${images.length} multi-timeframe charts (${tfs.htf} HTF, ${tfs.mtf} MTF, ${tfs.ltf} LTF)` : 'this chart'} for ${pair} using the ${state.uploadStrat} strategy. Read exact price levels, Swing Highs (SH), Swing Lows (SL), BOS, CHoCH, Order Blocks, FVGs, and key support/resistance from the chart(s). Ensure strict directional consistency: if dir is SHORT, then SL > Entry > TP1 > TP2; if dir is LONG, then TP2 > TP1 > Entry > SL. Decide whether the best order is MARKET, BUY LIMIT, SELL LIMIT, BUY STOP, or SELL STOP based on current price location vs the entry zone. Reply ONLY with valid JSON: {"bias":"Bullish or Bearish","mtfAlign":"Yes or No","ltfValid":"Yes or No","dir":"LONG or SHORT","orderType":"MARKET|BUY LIMIT|SELL LIMIT|BUY STOP|SELL STOP","orderCond":"short reason","entry":"number","sl":"number","tp1":"number","tp2":"number","confidence":85,"confluences":["HTF Trend Alignment","Structure Confirmation","Liquidity Confluence","Entry Confirmation"],"reasoning":"concise institutional reasoning","htfNote":"exact HTF swings, BOS/CHoCH, and levels","mtfNote":"exact MTF pullback and zone confirmation","ltfNote":"exact LTF entry trigger and invalidation"}`;
+          const isAutoStrat = state.uploadStrat === 'AI Auto-Pick';
+          const stratInstruction = isAutoStrat
+            ? 'Choose the single best strategy for this exact chart structure from [SMC, Break & Retest, Trend Following, Price Action, Liquidity Sweep, Scalping] and put it in "chosenStrategy".'
+            : `Use the ${state.uploadStrat} strategy and set "chosenStrategy":"${state.uploadStrat}".`;
+          const livePxHint = PAIRS[pair]?.price ? `Live ${pair} reference price: ${PAIRS[pair].price}.` : '';
+          const prompt = `Analyze ${isMtf ? `these ${images.length} multi-timeframe charts (${tfs.htf} HTF, ${tfs.mtf} MTF, ${tfs.ltf} LTF)` : 'this chart'}. First, read the exact trading symbol shown at the top-left of the chart (e.g., XAUUSD, BTCUSD, EURUSD, GBPUSD, USDJPY, ETHUSD, SOLUSD) and return its standard 6-letter pair name in "detectedPair" (fallback "${pair}" if unreadable). ${livePxHint} ${stratInstruction} Read exact price levels, current market price on the right axis, Swing Highs, Swing Lows, BOS, CHoCH, Order Blocks, and FVGs. Check if price has ALREADY passed a zone so you do NOT suggest stale missed entries; if price is at a live trigger use MARKET, if pulling back into an untouched zone use BUY LIMIT / SELL LIMIT, or if breaking structure use BUY STOP / SELL STOP. Ensure strict directional consistency: if dir is SHORT then SL > Entry > TP1 > TP2; if dir is LONG then TP2 > TP1 > Entry > SL. Reply ONLY with valid JSON: {"detectedPair":"XAUUSD","chosenStrategy":"SMC","bias":"Bullish or Bearish","mtfAlign":"Yes or No","ltfValid":"Yes or No","dir":"LONG or SHORT","orderType":"MARKET|BUY LIMIT|SELL LIMIT|BUY STOP|SELL STOP","orderCond":"short reason","entry":0,"sl":0,"tp1":0,"tp2":0,"confidence":85,"confluences":["HTF Trend Alignment","Structure Confirmation","Liquidity Confluence","Entry Confirmation"],"reasoning":"concise institutional reasoning","htfNote":"exact HTF swings, BOS/CHoCH, and levels","mtfNote":"exact MTF pullback and zone confirmation","ltfNote":"exact LTF entry trigger and invalidation"}`;
           const parts = [{ text: prompt }, ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.b64 } }))];
           const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts }] })
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 1200 } })
           });
           if (!r.ok) {
             const errJson = await r.json().catch(() => ({}));
-            toast(`Gemini 3.8 Vision error: ${errJson?.error?.message || r.status}`, 'rose');
+            toast(`Gemini Vision error: ${errJson?.error?.message || r.status}`, 'rose');
           } else {
             const d = await r.json();
-            const raw = d?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            const raw = (d?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/```json|```/gi, '').trim();
             const jm = raw.match(/\{[\s\S]*\}/);
-            if (jm) {
+            if (!jm) {
+              toast('Gemini returned non-JSON — retrying or upload clearer chart', 'amber');
+            } else {
               const p = JSON.parse(jm[0]);
-              const fallback = buildDeterministicAnalysis(pair, state.uploadStrat, isMtf, tfs);
+              const rawSym = String(p.detectedPair || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/M$/, '');
+              const effectivePair = PAIRS[rawSym] ? rawSym : pair;
+              if (effectivePair !== pair) {
+                const pairSel = document.getElementById('uploadPairSel');
+                if (pairSel) pairSel.value = effectivePair;
+              }
+              const effectiveStrat = isAutoStrat ? `AI: ${p.chosenStrategy || 'SMC'}` : state.uploadStrat;
+              const fallback = buildDeterministicAnalysis(effectivePair, effectiveStrat, isMtf, tfs);
               const dir = (p.dir || fallback.dir).toUpperCase().includes('SHORT') ? 'SHORT' : 'LONG';
-              const eNum = parseFloat(String(p.entry || '').replace(/[^0-9.\-]/g, ''));
-              const slNum = parseFloat(String(p.sl || '').replace(/[^0-9.\-]/g, ''));
-              const tp1Num = parseFloat(String(p.tp1 || '').replace(/[^0-9.\-]/g, ''));
-              const tp2Num = parseFloat(String(p.tp2 || '').replace(/[^0-9.\-]/g, ''));
+              const parseNumOrMid = val => {
+                const nums = String(val ?? '').match(/-?\d+(?:\.\d+)?/g);
+                if (!nums || !nums.length) return NaN;
+                const a = parseFloat(nums[0]), b = nums.length > 1 ? parseFloat(nums[1]) : a;
+                return (a + b) / 2;
+              };
+              const eNum = parseNumOrMid(p.entry);
+              const slNum = parseNumOrMid(p.sl);
+              const tp1Num = parseNumOrMid(p.tp1);
+              const tp2Num = parseNumOrMid(p.tp2);
               const validGeom = Number.isFinite(eNum) && Number.isFinite(slNum) && Number.isFinite(tp1Num) &&
                 (dir === 'SHORT' ? (slNum > eNum && eNum > tp1Num) : (slNum < eNum && eNum < tp1Num));
-              const dec = getPairDecimals(pair, Number.isFinite(eNum) ? eNum : 100);
+              const dec = getPairDecimals(effectivePair, Number.isFinite(eNum) ? eNum : 100);
               const targetTp = Number.isFinite(tp2Num) ? tp2Num : tp1Num;
               const rrCalc = validGeom && Math.abs(eNum - slNum) > 0
                 ? `1:${(Math.abs(targetTp - eNum) / Math.abs(eNum - slNum)).toFixed(2).replace(/\.00$/, '')}`
                 : fallback.rr;
               const finalRes = {
                 ...fallback,
+                pair: effectivePair,
+                strat: effectiveStrat,
                 bias: p.bias || fallback.bias,
                 mtfAlign: p.mtfAlign || fallback.mtfAlign,
                 ltfValid: p.ltfValid || fallback.ltfValid,
-                dir,
-                orderType: p.orderType || (dir === 'SHORT' ? 'SELL LIMIT' : 'BUY LIMIT'),
-                orderCond: p.orderCond || fallback.orderCond,
+                dir: validGeom ? dir : 'WAIT',
+                orderType: validGeom ? (p.orderType || (dir === 'SHORT' ? 'SELL LIMIT' : 'BUY LIMIT')) : 'WAIT',
+                orderCond: validGeom ? (p.orderCond || fallback.orderCond) : (p.reasoning ? 'Setup geometry invalid — WAIT' : fallback.orderCond),
                 entry: validGeom ? eNum.toFixed(dec) : fallback.entry,
                 sl: validGeom ? slNum.toFixed(dec) : fallback.sl,
                 tp1: validGeom ? tp1Num.toFixed(dec) : fallback.tp1,
                 tp2: validGeom && Number.isFinite(tp2Num) ? tp2Num.toFixed(dec) : fallback.tp2,
                 rr: rrCalc,
-                confidence: Math.min(99, Math.max(40, Number(p.confidence) || fallback.confidence)),
+                confidence: validGeom ? Math.min(99, Math.max(40, Number(p.confidence) || 75)) : 0,
                 confluences: Array.isArray(p.confluences) && p.confluences.length ? p.confluences.slice(0, 4) : fallback.confluences,
                 reasoning: p.reasoning || fallback.reasoning,
                 tfNotes: isMtf ? [
-                  { tag: `HTF (${tfs.htf})`, text: p.htfNote || fallback.tfNotes[0].text },
+                  { tag: `HTF (${tfs.htf})`, text: p.htfNote || p.reasoning || fallback.tfNotes[0].text },
                   { tag: `MTF (${tfs.mtf})`, text: p.mtfNote || fallback.tfNotes[1].text },
                   { tag: `LTF (${tfs.ltf})`, text: p.ltfNote || fallback.tfNotes[2].text }
                 ] : [{ tag: 'CHART', text: p.reasoning || fallback.tfNotes[0].text }]
               };
               renderAnalysisResults(finalRes);
-              toast(isMtf ? 'Multi-timeframe analysis complete!' : 'Chart analysis complete!', 'emerald');
+              toast(isMtf ? `MTF analysis complete (${effectivePair})!` : `Chart analysis complete (${effectivePair})!`, 'emerald');
               return;
             }
           }
