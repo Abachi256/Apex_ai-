@@ -3735,8 +3735,8 @@
       }
       syncGeminiStatusUI('Testing Gemini...', 'text-amber-300');
       if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-black/30 border border-white/10 text-amber-300'; errBox.textContent = 'Testing connection to Gemini 4 Hydrogen...'; }
-      const candidates = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
-      let lastErr = '';
+      const candidates = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+      const errs = [];
       let matchedModel = '';
       for (const mdl of candidates) {
         try {
@@ -3750,10 +3750,11 @@
             matchedModel = mdl;
             break;
           }
-          lastErr = d?.error?.message || `HTTP ${r.status}`;
+          const msg = d?.error?.message || `HTTP ${r.status}`;
+          errs.push(`${mdl}: ${msg}`);
           if (r.status === 400 || r.status === 401 || r.status === 403) break;
         } catch (e) {
-          lastErr = e.message || 'Network error';
+          errs.push(`${mdl}: ${e.message || 'Network error'}`);
         }
       }
       if (matchedModel) {
@@ -3763,9 +3764,10 @@
         if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300'; errBox.textContent = `Connected and verified using ${matchedModel}.`; }
         toast(`Gemini verified (${matchedModel})!`, 'emerald');
       } else {
+        const fullErr = errs.join(' | ');
         syncGeminiStatusUI('Saved (Check Error)', 'text-rose-400');
-        if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300'; errBox.textContent = `Error: ${lastErr}`; }
-        toast(`Gemini test failed: ${lastErr}`, 'rose');
+        if (errBox) { errBox.className = 'text-[11px] leading-snug rounded-lg px-2.5 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300'; errBox.textContent = fullErr; }
+        toast(`Gemini test failed`, 'rose');
       }
     });
 
