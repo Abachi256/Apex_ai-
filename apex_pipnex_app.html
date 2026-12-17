@@ -467,6 +467,15 @@
             <option value="1h">1 Hour</option>
             <option value="4h">4 Hour</option>
           </select>
+          <select id="autoStratSel" class="bg-[#181820] border border-violet-500/40 rounded-xl px-2 py-1.5 text-xs font-semibold text-violet-200">
+            <option value="AI Auto-Pick" selected>✨ AI Auto-Pick</option>
+            <option value="SMC">SMC</option>
+            <option value="Break & Retest">Break &amp; Retest</option>
+            <option value="Trend Following">Trend Following</option>
+            <option value="Price Action">Price Action</option>
+            <option value="Liquidity Sweep">Liquidity Sweep</option>
+            <option value="Scalping">Scalping</option>
+          </select>
         </div>
         <div class="flex items-center gap-2">
           <span class="inline-flex items-center gap-1.5 text-xs font-mono-num font-bold text-white">
@@ -557,7 +566,7 @@
             </div>
             <div>
               <div class="text-[9px] text-slate-400 uppercase">Strategy</div>
-              <div class="text-xs font-bold text-violet-300">SMC + Smart</div>
+              <div id="aiAnStrat" class="text-xs font-bold text-violet-300">AI Auto-Pick</div>
             </div>
           </div>
         </div>
@@ -1553,7 +1562,7 @@
             <h2 class="text-base font-bold text-white">Apex Trade Lens</h2>
             <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold">FREE TV FEED</span>
           </div>
-          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <select id="lensPairSel" class="bg-[#181820] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white font-mono-num">
               <option value="BINANCE:BTCUSDT">BTCUSD</option>
               <option value="OANDA:XAUUSD">XAUUSD</option>
@@ -1565,6 +1574,15 @@
               <option value="30" selected>30m</option>
               <option value="60">1H</option>
               <option value="240">4H</option>
+            </select>
+            <select id="lensStratSel" class="bg-[#181820] border border-violet-500/40 rounded-xl px-2 py-1.5 text-xs font-semibold text-violet-200">
+              <option value="AI Auto-Pick" selected>✨ AI Auto</option>
+              <option value="SMC">SMC</option>
+              <option value="Break & Retest">Break &amp; Retest</option>
+              <option value="Trend Following">Trend</option>
+              <option value="Price Action">Price Action</option>
+              <option value="Liquidity Sweep">Sweep</option>
+              <option value="Scalping">Scalp</option>
             </select>
           </div>
         </div>
@@ -1866,7 +1884,8 @@
         return;
       }
       const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
-      const atr = m ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.004;
+      const rawAtr = (m && m.sl > 0 && m.entry > 0) ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.0022;
+      const atr = (rawAtr > 0 && rawAtr <= px * 0.015) ? rawAtr : px * 0.0022;
       const minE = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
       const maxE = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
       const sl = isBuy ? (px - atr * 1.4) : (px + atr * 1.4);
@@ -2191,7 +2210,19 @@
       const dec = cfg.dec;
       document.getElementById('autoWeekendWarn').classList.toggle('hidden', cfg.crypto || !isWeekend());
       document.getElementById('aiAnSym').textContent = sym;
-      document.getElementById('aiAnTf').textContent = document.getElementById('autoTfSel').value.toUpperCase();
+      const autoTfVal = document.getElementById('autoTfSel').value.toUpperCase();
+      document.getElementById('aiAnTf').textContent = autoTfVal;
+      const autoStratVal = document.getElementById('autoStratSel')?.value || 'AI Auto-Pick';
+      const autoStratEl = document.getElementById('aiAnStrat');
+      if (autoStratEl) {
+        if (autoStratVal === 'AI Auto-Pick') {
+          const adxLive = state.pulseLiveMetrics?.[sym]?.adx || 22;
+          const autoPicked = adxLive >= 26 ? 'Trend Following' : (adxLive >= 20 ? 'SMC' : (autoTfVal === '5M' ? 'Scalping' : 'Liquidity Sweep'));
+          autoStratEl.textContent = `AI: ${autoPicked}`;
+        } else {
+          autoStratEl.textContent = autoStratVal;
+        }
+      }
       const px = Number(cfg.price);
       if (!(px > 0)) {
         document.getElementById('autoLivePrice').textContent = state.mt5.connected ? 'Syncing...' : '—';
@@ -2659,25 +2690,27 @@
         const atrEst = Math.max(xp * 0.0022, xSpread * 18);
         const sess = typeof getEatSessionContext === 'function' ? getEatSessionContext() : { session: 'Live' };
         const isBuyX = (Number(PAIRS.XAUUSD.chg) || 0) >= 0;
-        if (!state.pulseLiveMetrics.XAUUSD) {
-          state.pulseLiveMetrics.XAUUSD = {
-            dir: isBuyX ? 'BUY' : 'SELL',
-            conf: 72,
-            grade: 'LIVE METAAPI',
-            adx: 24,
-            entry: xp,
-            sl: isBuyX ? xp - atrEst * 1.4 : xp + atrEst * 1.4,
-            tp: isBuyX ? xp + atrEst * 2.8 : xp - atrEst * 2.8,
-            factors: ['MetaApi Live ✓', sess.session, `Spread ${xSpread.toFixed(2)}`],
-            live: true
-          };
-        } else {
-          state.pulseLiveMetrics.XAUUSD.entry = xp;
-        }
+        const clampedAtr = Math.min(Math.max(atrEst, xp * 0.0012), xp * 0.006);
+        const dirX = state.pulseLiveMetrics.XAUUSD?.dir || (isBuyX ? 'BUY' : 'SELL');
+        const isBx = dirX === 'BUY';
+        state.pulseLiveMetrics.XAUUSD = {
+          dir: dirX,
+          conf: state.pulseLiveMetrics.XAUUSD?.conf || 72,
+          grade: 'LIVE METAAPI',
+          adx: state.pulseLiveMetrics.XAUUSD?.adx || 24,
+          entry: xp,
+          sl: isBx ? xp - clampedAtr * 1.4 : xp + clampedAtr * 1.4,
+          tp: isBx ? xp + clampedAtr * 2.8 : xp - clampedAtr * 2.8,
+          factors: ['MetaApi Live ✓', sess.session, `Spread ${xSpread.toFixed(2)}`],
+          live: true
+        };
       }
       if (typeof renderPulse === 'function') renderPulse();
       if (typeof updateSignalOfDay === 'function') updateSignalOfDay();
       if (typeof renderPulseSignals === 'function') renderPulseSignals();
+      if (!state.pulseLiveMetrics?.EURUSD?.live && typeof fetchPulseM15Metrics === 'function') {
+        fetchPulseM15Metrics().catch(() => {});
+      }
     }
 
     async function refreshMt5Balance(showToast = false) {
@@ -2898,6 +2931,7 @@
     });
     document.getElementById('autoSymbolSel').addEventListener('change', drawAutoSmcChart);
     document.getElementById('autoTfSel').addEventListener('change', drawAutoSmcChart);
+    document.getElementById('autoStratSel')?.addEventListener('change', drawAutoSmcChart);
     document.getElementById('autoZoomInBtn').addEventListener('click', () => { state.autoZoom = Math.min(2.0, state.autoZoom + 0.2); drawAutoSmcChart(); });
     document.getElementById('autoZoomOutBtn').addEventListener('click', () => { state.autoZoom = Math.max(0.6, state.autoZoom - 0.2); drawAutoSmcChart(); });
 
@@ -3416,7 +3450,7 @@
         }
         lastRes = r;
         lastJson = d;
-        if (r.status !== 429 && r.status !== 404) break;
+        if (r.status !== 429 && r.status !== 404 && r.status !== 503 && r.status !== 500) break;
       }
       return { ok: false, status: lastRes?.status || 0, error: lastJson?.error?.message || `HTTP ${lastRes?.status || 'ERR'}` };
     }
@@ -4198,46 +4232,158 @@
     document.getElementById('lensTfSel').addEventListener('change', loadTradingViewLens);
 
     document.getElementById('lensScanBtn').addEventListener('click', async () => {
-      const tvSym = document.getElementById('lensPairSel').value;
-      const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
-      if (!(PAIRS[pair]?.price > 0) && state.mt5.mode === 'metaapi' && state.mt5.connected) {
-        await refreshMetaApiQuotes();
-      }
-      const px = Number(PAIRS[pair]?.price);
-      if (!(px > 0)) {
-        toast(`Live ${pair} price unavailable — connect MetaApi Cloud in Settings first`, 'rose');
-        return;
-      }
-      const stepsBox = document.getElementById('lensScanSteps');
-      stepsBox.classList.remove('hidden');
-      const steps = ['Structure (BOS / CHoCH)', 'Liquidity (24h Highs / Lows)', 'Entry Zone (OB / FVG)', 'Confirmation (Rejection)', 'Event Risk (PPI/CPI/GDP/FOMC/NFP)'];
-      stepsBox.innerHTML = steps.map(s => `<div class="flex items-center gap-2 text-emerald-300"><span>✓</span><span>${s} scanned</span></div>`).join('');
+      const btn = document.getElementById('lensScanBtn');
+      const prevTxt = btn ? btn.innerHTML : '';
+      if (btn) { btn.disabled = true; btn.innerHTML = '<span>Scanning live structure...</span>'; }
+      try {
+        const tvSym = document.getElementById('lensPairSel').value;
+        const tfSel = document.getElementById('lensTfSel')?.value || '15';
+        const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
+        if (!(PAIRS[pair]?.price > 0) && state.mt5.mode === 'metaapi' && state.mt5.connected) {
+          await refreshMetaApiQuotes();
+        }
+        const px = Number(PAIRS[pair]?.price);
+        if (!(px > 0)) {
+          toast(`Live ${pair} price unavailable — connect MetaApi Cloud in Settings first`, 'rose');
+          return;
+        }
+        const dec = PAIRS[pair].dec;
+        const stepsBox = document.getElementById('lensScanSteps');
+        stepsBox.classList.remove('hidden');
+        const chosenLensStrat = document.getElementById('lensStratSel')?.value || 'AI Auto-Pick';
+        stepsBox.innerHTML = `<div class="text-violet-300 animate-pulse">1/5 Fetching live ${pair} candles...</div>`;
+        await new Promise(res => setTimeout(res, 250));
 
-      const m = state.pulseLiveMetrics?.[pair];
-      const dec = PAIRS[pair].dec;
-      const isBuy = m ? (m.dir === 'BUY') : ((Number(PAIRS[pair].chg) || 0) >= 0);
-      const orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
-      const atr = m ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.0035;
-      const e1 = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
-      const e2 = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
-      const sl = isBuy ? (px - atr * 1.4) : (px + atr * 1.4);
-      const tp1 = isBuy ? (px + atr * 2.8) : (px - atr * 2.8);
-      const tp2 = isBuy ? (px + atr * 4.2) : (px - atr * 4.2);
+        // Fetch real OHLC candles (Binance for BTCUSD, MetaApi historical candles for XAUUSD/EURUSD)
+        let candles = [];
+        let dataSource = 'Live Quote + EAT';
+        if (pair === 'BTCUSD') {
+          const bTf = tfSel === '60' ? '1h' : (tfSel === '240' ? '4h' : (tfSel === '5' ? '5m' : '15m'));
+          const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${bTf}&limit=60`).catch(() => null);
+          if (r && r.ok) {
+            const kl = await r.json().catch(() => []);
+            candles = kl.map(c => ({ o: +c[1], h: +c[2], l: +c[3], c: +c[4] }));
+            dataSource = `Binance ${bTf} (60 bars)`;
+          }
+        } else if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId) {
+          const mTf = tfSel === '60' ? '1h' : (tfSel === '240' ? '4h' : (tfSel === '5' ? '5m' : '15m'));
+          const sym = await resolveMetaSymbol(pair);
+          const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/${mTf}/candles?limit=60`;
+          const r = await fetch(url, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } }).catch(() => null);
+          if (r && r.ok) {
+            const arr = await r.json().catch(() => []);
+            if (Array.isArray(arr) && arr.length >= 20) {
+              candles = arr.map(c => ({ o: +c.open, h: +c.high, l: +c.low, c: +c.close }));
+              dataSource = `MetaApi ${sym} ${mTf} (${candles.length} bars)`;
+            }
+          }
+        }
 
-      document.getElementById('lensStatusBadge').textContent = `READY · ${orderLbl}`;
-      document.getElementById('lensStatusBadge').className = isBuy
-        ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
-        : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
-      const selEl = document.getElementById('lensOrderSel');
-      if (selEl) selEl.value = orderLbl;
-      document.getElementById('lensThesis').textContent = m
-        ? `Aligned ${m.dir} structure on ${pair} (${m.factors.join(' · ')}). Pullback entry into ${isBuy ? 'demand' : 'supply'} zone.`
-        : `${isBuy ? 'Bullish' : 'Bearish'} market structure on ${pair} at live price ${px.toFixed(dec)}. Pullback into ${isBuy ? 'demand' : 'supply'} zone.`;
-      document.getElementById('lensEntry').textContent = `${Math.min(e1, e2).toFixed(dec)} - ${Math.max(e1, e2).toFixed(dec)}`;
-      document.getElementById('lensSL').textContent = sl.toFixed(dec);
-      document.getElementById('lensTP').textContent = `${tp1.toFixed(dec)} / ${tp2.toFixed(dec)}`;
-      document.getElementById('lensRR').textContent = '1:2.8';
-      toast(`Trade Lens scan complete for ${pair}`, 'emerald');
+        // Compute real SMC structure, ATR, swing highs/lows, and EMA trend
+        let isBuy = (Number(PAIRS[pair].chg) || 0) >= 0;
+        let atr = px * 0.0022;
+        let sh = px * 1.004, slw = px * 0.996;
+        let structLbl = 'Intraday Range';
+        let orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
+        let e1 = px, e2 = px, sl = px, tp1 = px, tp2 = px;
+        let regime = 'Normal Volatility';
+
+        if (candles.length >= 20) {
+          const closes = candles.map(c => c.c);
+          const highs = candles.map(c => c.h);
+          const lows = candles.map(c => c.l);
+          const ema20 = computeEma(closes, 20);
+          const ema50 = computeEma(closes, Math.min(50, closes.length));
+          const rsi = computeRsi(closes, 14);
+          const adx = computeAdx(highs, lows, closes, 14);
+          let atrSum = 0;
+          for (let i = Math.max(1, candles.length - 14); i < candles.length; i++) {
+            atrSum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
+          }
+          atr = Math.min(Math.max(atrSum / 14, px * 0.0008), px * 0.008);
+          sh = Math.max(...highs.slice(-24));
+          slw = Math.min(...lows.slice(-24));
+          const eq = (sh + slw) / 2;
+          isBuy = ema20 >= ema50;
+          regime = adx >= 25 ? `Trending (ADX ${adx.toFixed(0)})` : (adx >= 18 ? `Transition (ADX ${adx.toFixed(0)})` : `Ranging (ADX ${adx.toFixed(0)})`);
+          structLbl = isBuy
+            ? (px < eq ? `Bullish Discount (RSI ${rsi.toFixed(0)})` : `Bullish Premium — Wait Pullback (RSI ${rsi.toFixed(0)})`)
+            : (px > eq ? `Bearish Premium (RSI ${rsi.toFixed(0)})` : `Bearish Discount — Wait Pullback (RSI ${rsi.toFixed(0)})`);
+
+          // Smart order-type choice: limit pullback into OB/FVG vs market in sweet spot
+          const distFromEma = Math.abs(px - ema20);
+          if (distFromEma <= atr * 0.35 && ((isBuy && px < eq) || (!isBuy && px > eq))) {
+            orderLbl = isBuy ? 'MARKET BUY' : 'MARKET SELL';
+            e1 = px; e2 = px;
+          } else {
+            orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
+            e1 = isBuy ? Math.max(slw + atr * 0.25, ema20 - atr * 0.35) : Math.min(sh - atr * 0.25, ema20 + atr * 0.15);
+            e2 = isBuy ? Math.max(e1 + atr * 0.15, ema20 - atr * 0.05) : Math.min(sh - atr * 0.1, ema20 + atr * 0.45);
+          }
+          const midE = (e1 + e2) / 2;
+          sl = isBuy ? Math.min(midE - atr * 1.4, slw - atr * 0.2) : Math.max(midE + atr * 1.4, sh + atr * 0.2);
+          const risk = Math.max(atr * 0.8, Math.abs(midE - sl));
+          tp1 = isBuy ? midE + risk * 2.0 : midE - risk * 2.0;
+          tp2 = isBuy ? midE + risk * 3.0 : midE - risk * 3.0;
+        } else {
+          const midE = isBuy ? px - atr * 0.3 : px + atr * 0.3;
+          e1 = isBuy ? px - atr * 0.45 : px + atr * 0.15;
+          e2 = isBuy ? px - atr * 0.15 : px + atr * 0.45;
+          sl = isBuy ? midE - atr * 1.4 : midE + atr * 1.4;
+          tp1 = isBuy ? midE + atr * 2.8 : midE - atr * 2.8;
+          tp2 = isBuy ? midE + atr * 4.2 : midE - atr * 4.2;
+        }
+
+        // Evaluate best strategy when AI Auto-Pick is active (or show fallback note)
+        let activeLensStrat = chosenLensStrat;
+        if (chosenLensStrat === 'AI Auto-Pick') {
+          if (regime.includes('Trending')) activeLensStrat = 'Trend Following';
+          else if (tfSel === '5' || tfSel === '15') activeLensStrat = 'SMC';
+          else if (structLbl.includes('Pullback')) activeLensStrat = 'Break & Retest';
+          else if (regime.includes('Ranging')) activeLensStrat = 'Liquidity Sweep';
+          else activeLensStrat = 'Price Action';
+        }
+        const sess = typeof getEatSessionContext === 'function' ? getEatSessionContext() : { eatStr: '', session: 'Live' };
+        stepsBox.innerHTML = `<div class="text-emerald-300">✓ Candles loaded (${dataSource})</div><div class="text-violet-300 animate-pulse">3/5 Scoring ${escapeHtml(activeLensStrat)} strategy &amp; AI thesis...</div>`;
+        await new Promise(res => setTimeout(res, 250));
+        let thesis = `[${activeLensStrat}] ${dataSource} · ${structLbl} · ${regime} · ${sess.session}. ${orderLbl} placed at ${isBuy ? 'demand pullback' : 'supply pullback'} targeting ${tp1.toFixed(dec)} / ${tp2.toFixed(dec)}.`;
+
+        // Enhance thesis with Gemini 4 Hydrogen if key is set (non-blocking graceful fallback)
+        if (state.geminiKey) {
+          const gRes = await callGeminiWithFallback({
+            contents: [{ parts: [{ text: `You are an institutional SMC trading mentor. Write a crisp 2-sentence ${activeLensStrat} trade plan thesis for ${pair} using ONLY these live facts: Price ${px.toFixed(dec)}, Swing High ${sh.toFixed(dec)}, Swing Low ${slw.toFixed(dec)}, Structure "${structLbl}", Regime "${regime}", Session "${sess.session} (${sess.eatStr})", Order "${orderLbl}", Entry ${Math.min(e1, e2).toFixed(dec)}-${Math.max(e1, e2).toFixed(dec)}, SL ${sl.toFixed(dec)}, TP1 ${tp1.toFixed(dec)}, TP2 ${tp2.toFixed(dec)}. Do not invent other prices.` }] }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 220 }
+          });
+          const aiTxt = gRes.ok ? gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() : '';
+          if (aiTxt) thesis = aiTxt;
+        }
+
+        const steps = [
+          `Strategy: ${chosenLensStrat === 'AI Auto-Pick' ? `AI Auto → ${activeLensStrat}` : activeLensStrat}`,
+          `Data: ${dataSource}`,
+          `Structure: ${structLbl}`,
+          `Swings: SH ${sh.toFixed(dec)} / SL ${slw.toFixed(dec)}`,
+          `Regime: ${regime} · ${sess.session} (${sess.eatStr})`
+        ];
+        stepsBox.innerHTML = steps.map(s => `<div class="flex items-center gap-2 text-emerald-300"><span>✓</span><span>${escapeHtml(s)}</span></div>`).join('');
+
+        document.getElementById('lensStatusBadge').textContent = `READY · ${orderLbl}`;
+        document.getElementById('lensStatusBadge').className = isBuy
+          ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
+          : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+        const selEl = document.getElementById('lensOrderSel');
+        if (selEl) selEl.value = orderLbl;
+        document.getElementById('lensThesis').textContent = thesis;
+        document.getElementById('lensEntry').textContent = e1 === e2 ? e1.toFixed(dec) : `${Math.min(e1, e2).toFixed(dec)} - ${Math.max(e1, e2).toFixed(dec)}`;
+        document.getElementById('lensSL').textContent = sl.toFixed(dec);
+        document.getElementById('lensTP').textContent = `${tp1.toFixed(dec)} / ${tp2.toFixed(dec)}`;
+        const midCalc = (e1 + e2) / 2;
+        const rrNum = Math.abs(midCalc - sl) > 0 ? (Math.abs(tp1 - midCalc) / Math.abs(midCalc - sl)) : 2.0;
+        document.getElementById('lensRR').textContent = `1:${rrNum.toFixed(1)}`;
+        toast(`Trade Lens scan complete (${dataSource})`, 'emerald');
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = prevTxt; }
+      }
     });
 
     async function executeLensMt5(count) {
@@ -4330,195 +4476,195 @@
       return denom > 0 ? (Math.abs(pdi - mdi) / denom) * 100 : 15;
     }
 
+    function scoreCandlesMtf(kl15, kl1h, pxFallback) {
+      if (!Array.isArray(kl15) || kl15.length < 30) return null;
+      const closes = kl15.map(c => c.c);
+      const highs = kl15.map(c => c.h);
+      const lows = kl15.map(c => c.l);
+      const prev = kl15[kl15.length - 2];
+      const ema20 = computeEma(closes, 20);
+      const ema50 = computeEma(closes, Math.min(50, closes.length));
+      const rsi = computeRsi(closes, 14);
+      const adx = computeAdx(highs, lows, closes, 14);
+      const px = pxFallback > 0 ? pxFallback : closes[closes.length - 1];
+      const isBuy = ema20 >= ema50;
+
+      let h1Aligned = true;
+      if (Array.isArray(kl1h) && kl1h.length >= 25) {
+        const c1h = kl1h.map(c => c.c);
+        const h1Bull = computeEma(c1h, 20) >= computeEma(c1h, Math.min(50, c1h.length));
+        h1Aligned = (h1Bull === isBuy);
+      }
+
+      let atrSum = 0;
+      for (let i = Math.max(1, kl15.length - 14); i < kl15.length; i++) {
+        atrSum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
+      }
+      const atr = Math.min(Math.max(atrSum / 14, px * 0.0008), px * 0.008);
+
+      let score = 20;
+      score += h1Aligned ? 24 : -14;
+      score += adx >= 22 ? 18 : (adx < 16 ? -12 : 8);
+
+      let rsiPts = 8, rsiTag = `RSI ${rsi.toFixed(0)}`;
+      if (isBuy && rsi >= 44 && rsi <= 65) { rsiPts = 18; rsiTag += ' ✓'; }
+      else if (!isBuy && rsi >= 35 && rsi <= 56) { rsiPts = 18; rsiTag += ' ✓'; }
+      else if ((isBuy && rsi > 72) || (!isBuy && rsi < 28)) { rsiPts = -12; rsiTag += ' (Ext)'; }
+
+      const pullbackDist = Math.abs(px - ema20) / px;
+      const structOk = pullbackDist <= 0.0045 && (isBuy ? px >= ema20 * 0.996 : px <= ema20 * 1.004);
+      const structPts = structOk ? 14 : 4;
+
+      const bodyRatio = (prev.h - prev.l) > 0 ? Math.abs(prev.c - prev.o) / (prev.h - prev.l) : 0.3;
+      const candleAligned = isBuy ? (prev.c > prev.o) : (prev.c < prev.o);
+      const momPts = (candleAligned && bodyRatio >= 0.45) ? 12 : (candleAligned ? 7 : 2);
+
+      score = Math.min(94, Math.max(32, Math.round(score + rsiPts + structPts + momPts)));
+      const grade = score >= 80 ? 'A+ SNIPER' : (score >= 68 ? 'VALID SETUP' : 'WAIT · CHOPPY');
+      return {
+        dir: isBuy ? 'BUY' : 'SELL',
+        conf: score,
+        grade,
+        adx: Math.round(adx),
+        entry: px,
+        sl: isBuy ? px - atr * 1.4 : px + atr * 1.4,
+        tp: isBuy ? px + atr * 2.8 : px - atr * 2.8,
+        factors: [
+          h1Aligned ? 'H1+M15 ✓' : 'H1 Conflict',
+          `ADX ${adx.toFixed(0)}${adx >= 22 ? ' ✓' : ''}`,
+          rsiTag,
+          structOk ? 'Value Zone ✓' : 'Extended'
+        ],
+        live: true
+      };
+    }
+
     async function fetchPulseM15Metrics() {
-      const map = [
-        { pair: 'BTCUSD', sym: 'BTCUSDT', crypto: true },
-        { pair: 'ETHUSD', sym: 'ETHUSDT', crypto: true },
-        // XAUUSD uses live MT5 broker feed via /market/candles/XAUUSD, never PAXGUSDT
+      const cryptoMap = [
+        { pair: 'BTCUSD', sym: 'BTCUSDT' },
+        { pair: 'ETHUSD', sym: 'ETHUSDT' }
       ];
-      await Promise.all(map.map(async item => {
-        if (!item.crypto && isWeekend()) return;
+      const metaMap = ['XAUUSD', 'EURUSD', 'USDJPY'];
+      if (!state.pulseSwingMetrics) state.pulseSwingMetrics = {};
+
+      await Promise.all(cryptoMap.map(async item => {
         try {
-          const [r15, r1h] = await Promise.all([
+          const [r15, r1h, r4h] = await Promise.all([
             fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=15m&limit=60`),
-            fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=1h&limit=60`)
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=1h&limit=60`),
+            item.pair === 'BTCUSD' ? fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=4h&limit=60`) : Promise.resolve(null)
           ]);
           if (!r15.ok) return;
-          const kl = await r15.json();
-          if (!Array.isArray(kl) || kl.length < 30) return;
-          const kl1h = r1h.ok ? await r1h.json() : [];
-
-          const closes = kl.map(c => parseFloat(c[4]));
-          const highs = kl.map(c => parseFloat(c[2]));
-          const lows = kl.map(c => parseFloat(c[3]));
-          const prev = kl[kl.length - 2];
-          const openP = parseFloat(prev[1]), closeP = parseFloat(prev[4]);
-          const highP = parseFloat(prev[2]), lowP = parseFloat(prev[3]);
-          const ema20 = computeEma(closes, 20);
-          const ema50 = computeEma(closes, 50);
-          const rsi = computeRsi(closes, 14);
-          const adx = computeAdx(highs, lows, closes, 14);
-          const px = closes[closes.length - 1];
-          const isBuy = ema20 >= ema50;
-
-          let h1Aligned = true;
-          if (Array.isArray(kl1h) && kl1h.length >= 30) {
-            const c1h = kl1h.map(c => parseFloat(c[4]));
-            const h1Bull = computeEma(c1h, 20) >= computeEma(c1h, 50);
-            h1Aligned = (h1Bull === isBuy);
+          const normB = arr => Array.isArray(arr) ? arr.map(c => ({ o: +c[1], h: +c[2], l: +c[3], c: +c[4] })) : [];
+          const kl15 = normB(await r15.json());
+          const kl1h = r1h && r1h.ok ? normB(await r1h.json()) : [];
+          const scored = scoreCandlesMtf(kl15, kl1h, 0);
+          if (scored) state.pulseLiveMetrics[item.pair] = scored;
+          if (r4h && r4h.ok) {
+            const kl4h = normB(await r4h.json());
+            const sw = scoreCandlesMtf(kl4h, kl4h, 0);
+            if (sw) state.pulseSwingMetrics[item.pair] = sw;
           }
-
-          let atrSum = 0;
-          for (let i = kl.length - 14; i < kl.length; i++) atrSum += (highs[i] - lows[i]);
-          const atr = Math.max(px * 0.002, atrSum / 14);
-
-          // Multi-Timeframe Confluence Score (H1 + M15 + ADX + RSI + Pullback + Momentum)
-          let score = 20;
-          score += h1Aligned ? 24 : -14;
-          score += adx >= 22 ? 18 : (adx < 16 ? -12 : 8);
-
-          let rsiPts = 8, rsiTag = `RSI ${rsi.toFixed(0)}`;
-          if (isBuy && rsi >= 44 && rsi <= 65) { rsiPts = 18; rsiTag += ' ✓'; }
-          else if (!isBuy && rsi >= 35 && rsi <= 56) { rsiPts = 18; rsiTag += ' ✓'; }
-          else if ((isBuy && rsi > 72) || (!isBuy && rsi < 28)) { rsiPts = -12; rsiTag += ' (Ext)'; }
-
-          const pullbackDist = Math.abs(px - ema20) / px;
-          const structOk = pullbackDist <= 0.0045 && (isBuy ? px >= ema20 * 0.996 : px <= ema20 * 1.004);
-          const structPts = structOk ? 14 : 4;
-
-          const bodyRatio = (highP - lowP) > 0 ? Math.abs(closeP - openP) / (highP - lowP) : 0.3;
-          const candleAligned = isBuy ? (closeP > openP) : (closeP < openP);
-          const momPts = (candleAligned && bodyRatio >= 0.45) ? 12 : (candleAligned ? 7 : 2);
-
-          score = Math.min(94, Math.max(32, Math.round(score + rsiPts + structPts + momPts)));
-          const grade = score >= 80 ? 'A+ SNIPER' : (score >= 68 ? 'VALID SETUP' : 'WAIT · CHOPPY');
-
-          state.pulseLiveMetrics[item.pair] = {
-            dir: isBuy ? 'BUY' : 'SELL',
-            conf: score,
-            grade,
-            adx: Math.round(adx),
-            entry: px,
-            sl: isBuy ? px - atr * 1.4 : px + atr * 1.4,
-            tp: isBuy ? px + atr * 3.1 : px - atr * 3.1,
-            factors: [
-              h1Aligned ? 'H1+M15 ✓' : 'H1 Conflict',
-              `ADX ${adx.toFixed(0)}${adx >= 22 ? ' ✓' : ''}`,
-              rsiTag,
-              structOk ? 'Value Zone ✓' : 'Extended'
-            ],
-            live: true
-          };
         } catch (e) {}
       }));
+
+      // Score XAUUSD, EURUSD, USDJPY directly from live MetaApi broker candles (NO hardcoded directions!)
+      if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId && !isWeekend()) {
+        const acctBase = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols`;
+        const hdr = { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } };
+        const normM = arr => Array.isArray(arr) ? arr.map(c => ({ o: +c.open, h: +c.high, l: +c.low, c: +c.close })) : [];
+        await Promise.all(metaMap.map(async pair => {
+          try {
+            const sym = await resolveMetaSymbol(pair);
+            const [r15, r1h, r4h] = await Promise.all([
+              fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/15m/candles?limit=60`, hdr),
+              fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/1h/candles?limit=60`, hdr),
+              (pair === 'XAUUSD' || pair === 'EURUSD') ? fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/4h/candles?limit=60`, hdr) : Promise.resolve(null)
+            ]);
+            if (!r15.ok) return;
+            const kl15 = normM(await r15.json());
+            const kl1h = r1h && r1h.ok ? normM(await r1h.json()) : [];
+            const livePx = Number(PAIRS[pair]?.price) || 0;
+            const scored = scoreCandlesMtf(kl15, kl1h, livePx);
+            if (scored) {
+              state.pulseLiveMetrics[pair] = scored;
+              if (PAIRS[pair] && !(livePx > 0)) PAIRS[pair].price = scored.entry;
+            }
+            if (r4h && r4h.ok) {
+              const kl4h = normM(await r4h.json());
+              const sw = scoreCandlesMtf(kl4h, kl4h, livePx);
+              if (sw) state.pulseSwingMetrics[pair] = sw;
+            }
+          } catch (e) {}
+        }));
+      }
+
+      if (typeof renderPulse === 'function') renderPulse();
+      if (typeof updateSignalOfDay === 'function') updateSignalOfDay();
+      if (typeof renderPulseSignals === 'function') renderPulseSignals();
     }
 
     function renderPulseSignals() {
       const feed = document.getElementById('pulseSignalsFeed');
       if (!feed) return;
-      const btc = PAIRS.BTCUSD.price || 98450;
-      const eth = PAIRS.ETHUSD.price || 3820.5;
-      const xau = PAIRS.XAUUSD.price || 2648.4;
-      const eur = PAIRS.EURUSD.price || 1.0842;
       const wknd = isWeekend();
+      const swMap = state.pulseSwingMetrics || {};
 
-      const mBtc = state.pulseLiveMetrics.BTCUSD;
-      const mEth = state.pulseLiveMetrics.ETHUSD;
-      const mXau = state.pulseLiveMetrics.XAUUSD;
+      const buildItem = (pair, cat, dec, m, isCrypto) => {
+        const closed = !isCrypto && wknd;
+        const hasLive = Boolean(m && m.live && m.entry > 0);
+        const dir = hasLive ? m.dir : 'WAIT';
+        const px = hasLive ? m.entry : (Number(PAIRS[pair]?.price) || 0);
+        return {
+          pair, cat, dir,
+          tf: 'M15',
+          age: closed ? 'Market Closed (Weekend)' : (hasLive ? 'Live H1+M15 Scan' : 'Waiting for MetaApi Candles'),
+          conf: closed ? 40 : (hasLive ? m.conf : 0),
+          factors: closed ? ['Market Closed', 'Wait Open'] : (hasLive ? m.factors : ['No Live Candles Yet', state.mt5.connected ? 'Tap Refresh' : 'Connect MetaApi']),
+          rr: hasLive ? '1:2.0' : '—',
+          dec,
+          entry: px,
+          sl: hasLive ? m.sl : 0,
+          tp: hasLive ? m.tp : 0,
+          note: closed
+            ? `${pair} is closed for the weekend. Wait for market open before placing orders.`
+            : (hasLive
+              ? `Real H1+M15 scan (${m.factors.join(' • ')}). ${m.conf >= 68 ? 'Trade valid setups only during London/NY sessions.' : 'Choppy/conflicted — WAIT before executing.'}`
+              : `No live H1+M15 candles loaded for ${pair} yet. Connect MetaApi Cloud and tap Refresh — no blind BUY/SELL shown.`)
+        };
+      };
+
+      const buildSwing = (pair, dec, sw, isCrypto) => {
+        const closed = !isCrypto && wknd;
+        const hasLive = Boolean(sw && sw.live && sw.entry > 0);
+        return {
+          pair, cat: 'SWING',
+          dir: hasLive ? sw.dir : 'WAIT',
+          tf: 'H4',
+          age: closed ? 'Market Closed (Weekend)' : (hasLive ? 'Live H4 Swing Scan' : 'Waiting for H4 Candles'),
+          conf: closed ? 40 : (hasLive ? sw.conf : 0),
+          factors: closed ? ['Wait Open'] : (hasLive ? [...sw.factors.slice(0, 3), 'H4 ATR Swing'] : ['Syncing H4...']),
+          rr: hasLive ? '1:2.5' : '—',
+          dec,
+          entry: hasLive ? sw.entry : (Number(PAIRS[pair]?.price) || 0),
+          sl: hasLive ? sw.sl : 0,
+          tp: hasLive ? (sw.dir === 'BUY' ? sw.entry + Math.abs(sw.entry - sw.sl) * 2.5 : sw.entry - Math.abs(sw.entry - sw.sl) * 2.5) : 0,
+          note: hasLive
+            ? `Real H4 swing structure (${sw.factors.join(' • ')}). Hold across sessions; keep micro lot sizing conservative.`
+            : `Waiting for live H4 candles on ${pair} — tap Refresh once MetaApi is connected.`
+        };
+      };
 
       const allItems = [
-        {
-          pair: 'BTCUSD', cat: 'CRYPTO',
-          dir: mBtc ? mBtc.dir : (PAIRS.BTCUSD.chg >= 0 ? 'BUY' : 'SELL'),
-          tf: 'M15', age: mBtc ? 'Live M15 Scan' : 'Live 24/7',
-          conf: mBtc ? mBtc.conf : 64,
-          factors: mBtc ? mBtc.factors : ['24h Trend', 'Syncing M15...'],
-          rr: '1:2.0', dec: 1,
-          entry: mBtc ? mBtc.entry : btc,
-          sl: mBtc ? mBtc.sl : (PAIRS.BTCUSD.chg >= 0 ? btc * 0.994 : btc * 1.006),
-          tp: mBtc ? mBtc.tp : (PAIRS.BTCUSD.chg >= 0 ? btc * 1.012 : btc * 0.988),
-          note: mBtc ? `Scored live from 60 M15 candles (${mBtc.factors.join(' • ')}). Verify HTF bias before entry.` : 'Syncing live M15 candle structure...'
-        },
-        {
-          pair: 'ETHUSD', cat: 'CRYPTO',
-          dir: mEth ? mEth.dir : (PAIRS.ETHUSD.chg >= 0 ? 'BUY' : 'SELL'),
-          tf: 'M15', age: mEth ? 'Live M15 Scan' : 'Live 24/7',
-          conf: mEth ? mEth.conf : 62,
-          factors: mEth ? mEth.factors : ['24h Trend', 'Syncing M15...'],
-          rr: '1:2.0', dec: 2,
-          entry: mEth ? mEth.entry : eth,
-          sl: mEth ? mEth.sl : (PAIRS.ETHUSD.chg >= 0 ? eth * 0.993 : eth * 1.007),
-          tp: mEth ? mEth.tp : (PAIRS.ETHUSD.chg >= 0 ? eth * 1.014 : eth * 0.986),
-          note: mEth ? `Scored live from 60 M15 candles (${mEth.factors.join(' • ')}). Always confirm SL placement.` : 'Syncing live M15 candle structure...'
-        },
-        {
-          pair: 'XAUUSD', cat: 'GOLD',
-          dir: mXau ? mXau.dir : 'SELL',
-          tf: 'M15', age: wknd ? 'Market Closed (Weekend)' : (mXau ? 'Live M15 Scan' : 'Weekday Feed'),
-          conf: wknd ? 45 : (mXau ? mXau.conf : 68),
-          factors: wknd ? ['Market Closed', 'Low Confidence'] : (mXau ? mXau.factors : ['EMA Bias', 'ATR Levels']),
-          rr: '1:2.0', dec: 2,
-          entry: mXau ? mXau.entry : xau,
-          sl: mXau ? mXau.sl : xau * 1.0045,
-          tp: mXau ? mXau.tp : xau * 0.9910,
-          note: wknd ? 'Gold market is closed for the weekend. Confidence is lowered—wait for Sunday/Monday open.' : 'Scored from live M15 candles. Confirm NY/London session liquidity before execution.'
-        },
-        {
-          pair: 'EURUSD', cat: 'FOREX', dir: 'BUY', tf: 'M15',
-          age: wknd ? 'Market Closed (Weekend)' : 'Daily FX Feed',
-          conf: wknd ? 42 : 66,
-          factors: wknd ? ['Market Closed', 'Wait Open'] : ['Spot Rate', 'Session Level'],
-          rr: '1:2.0', dec: 5,
-          entry: eur, sl: eur * 0.9975, tp: eur * 1.0050,
-          note: wknd ? 'Forex market is closed for the weekend. Wait for market open before placing orders.' : 'Intraday setup near session support; confirm M15 candle close before entry.'
-        },
-        {
-          pair: 'USDJPY', cat: 'FOREX', dir: 'SELL', tf: 'M15',
-          age: wknd ? 'Market Closed (Weekend)' : 'Daily FX Feed',
-          conf: wknd ? 40 : 63,
-          factors: wknd ? ['Market Closed', 'Wait Open'] : ['Resistance', 'Session Level'],
-          rr: '1:2.0', dec: 3,
-          entry: 151.820, sl: 152.180, tp: 151.100,
-          note: wknd ? 'Forex market is closed for the weekend. Wait for market open before placing orders.' : 'Rejection setup near key round number; confirm bearish M15 structure.'
-        }
+        buildItem('BTCUSD', 'CRYPTO', 1, state.pulseLiveMetrics.BTCUSD, true),
+        buildItem('ETHUSD', 'CRYPTO', 2, state.pulseLiveMetrics.ETHUSD, true),
+        buildItem('XAUUSD', 'GOLD', 2, state.pulseLiveMetrics.XAUUSD, false),
+        buildItem('EURUSD', 'FOREX', 5, state.pulseLiveMetrics.EURUSD, false),
+        buildItem('USDJPY', 'FOREX', 3, state.pulseLiveMetrics.USDJPY, false),
+        buildSwing('XAUUSD', 2, swMap.XAUUSD, false),
+        buildSwing('BTCUSD', 1, swMap.BTCUSD, true),
+        buildSwing('EURUSD', 5, swMap.EURUSD, false)
       ];
-
-      const swingItems = [
-        {
-          pair: 'XAUUSD', cat: 'SWING',
-          dir: mXau ? mXau.dir : 'SELL',
-          tf: 'H4 / D1', age: wknd ? 'Market Closed (Weekend)' : 'Swing Structure',
-          conf: wknd ? 45 : (mXau ? Math.min(92, mXau.conf + 4) : 74),
-          factors: wknd ? ['Market Closed'] : ['H4/D1 Bias', 'Wide Swing SL', '1:3.0 R:R'],
-          rr: '1:3.0', dec: 2,
-          entry: mXau ? mXau.entry : xau,
-          sl: (mXau ? mXau.entry : xau) * ((mXau ? mXau.dir : 'SELL') === 'BUY' ? 0.986 : 1.014),
-          tp: (mXau ? mXau.entry : xau) * ((mXau ? mXau.dir : 'SELL') === 'BUY' ? 1.042 : 0.958),
-          note: 'Multi-day H4/D1 swing setup targeting major liquidity pool. Hold across sessions; use conservative 0.01 lot sizing on micro balances.'
-        },
-        {
-          pair: 'BTCUSD', cat: 'SWING',
-          dir: mBtc ? mBtc.dir : (PAIRS.BTCUSD.chg >= 0 ? 'BUY' : 'SELL'),
-          tf: 'H4 / D1', age: 'Live 24/7 Swing',
-          conf: mBtc ? Math.min(92, mBtc.conf + 3) : 70,
-          factors: ['HTF Trend', 'Swing Liquidity', '1:3.0 R:R'],
-          rr: '1:3.0', dec: 1,
-          entry: btc,
-          sl: btc * ((mBtc ? mBtc.dir : 'BUY') === 'BUY' ? 0.972 : 1.028),
-          tp: btc * ((mBtc ? mBtc.dir : 'BUY') === 'BUY' ? 1.084 : 0.916),
-          note: 'Long-horizon H4/D1 swing entry. Scale out at 1:1.5 and trail SL to breakeven.'
-        },
-        {
-          pair: 'EURUSD', cat: 'SWING',
-          dir: 'BUY', tf: 'H4 / D1', age: wknd ? 'Market Closed' : 'Macro Swing',
-          conf: wknd ? 42 : 69,
-          factors: wknd ? ['Wait Open'] : ['D1 Demand', 'Macro Bias', '1:3.0 R:R'],
-          rr: '1:3.0', dec: 5,
-          entry: eur, sl: eur * 0.9920, tp: eur * 1.0240,
-          note: 'Multi-day FX swing setup anchored to daily demand. Monitor USD CPI/NFP/FOMC calendar.'
-        }
-      ];
-      allItems.push(...swingItems);
       window._pulseSignalsCache = allItems;
       const items = state.pulseFilter === 'ALL' ? allItems : allItems.filter(i => i.cat === state.pulseFilter);
 
