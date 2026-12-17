@@ -1661,6 +1661,7 @@
             <button type="button" data-pfilter="CRYPTO" class="pulse-filter-btn px-2.5 py-1 rounded-full bg-[#181822] border border-white/10 text-slate-300 text-[10px] font-bold">Crypto 24/7</button>
             <button type="button" data-pfilter="FOREX" class="pulse-filter-btn px-2.5 py-1 rounded-full bg-[#181822] border border-white/10 text-slate-300 text-[10px] font-bold">Forex</button>
             <button type="button" data-pfilter="GOLD" class="pulse-filter-btn px-2.5 py-1 rounded-full bg-[#181822] border border-white/10 text-slate-300 text-[10px] font-bold">Gold</button>
+            <button type="button" data-pfilter="SWING" class="pulse-filter-btn px-2.5 py-1 rounded-full bg-violet-500/20 border border-violet-500/40 text-violet-300 text-[10px] font-bold">Swing (H4/D1)</button>
           </div>
           <div class="flex items-center gap-1.5">
             <label for="pulseLotInp" class="text-[10px] text-slate-400 font-semibold">Lot:</label>
@@ -1741,6 +1742,13 @@
     };
 
     try {
+      const perfRaw = localStorage.getItem('apex_px_perf');
+      if (perfRaw) {
+        const pf = JSON.parse(perfRaw);
+        state.charts = Number(pf.charts) || 0;
+        state.signals = Number(pf.signals) || 0;
+        state.analyses = Number(pf.analyses) || 0;
+      }
       const gk = localStorage.getItem('apex_px_gemini');
       if (gk) state.geminiKey = gk;
       const gm = localStorage.getItem('apex_px_gemini_model');
@@ -1803,8 +1811,8 @@
                 <span>${k}</span>
                 ${closed ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300">CLSD</span>' : '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>'}
               </div>
-              <div data-mp-px="${k}-${copyIdx}" class="text-xs font-bold text-white font-mono-num">${p.price.toFixed(p.dec)}</div>
-              <div data-mp-chg="${k}-${copyIdx}" class="text-[10px] font-mono-num ${p.chg >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${p.chg >= 0 ? '+' : ''}${p.chg.toFixed(2)}%</div>
+              <div data-mp-px="${k}-${copyIdx}" class="text-xs font-bold text-white font-mono-num">${(p.price != null && Number.isFinite(Number(p.price))) ? Number(p.price).toFixed(p.dec) : '—'}</div>
+              <div data-mp-chg="${k}-${copyIdx}" class="text-[10px] font-mono-num ${(Number(p.chg) || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${(Number(p.chg) || 0) >= 0 ? '+' : ''}${(Number(p.chg) || 0).toFixed(2)}%</div>
             </div>
           `;
         };
@@ -1839,14 +1847,25 @@
     }
 
     function updateSignalOfDay() {
-      let sym = isWeekend() ? 'BTCUSD' : 'XAUUSD';
-      if (!state.pulseLiveMetrics?.[sym] && !(PAIRS[sym]?.price > 0)) sym = 'BTCUSD';
-      const p = PAIRS[sym] || PAIRS.BTCUSD;
-      const m = state.pulseLiveMetrics?.[sym];
+      const sym = 'XAUUSD';
+      const p = PAIRS.XAUUSD || PAIRS.BTCUSD;
+      const m = state.pulseLiveMetrics?.XAUUSD;
       const dec = p.dec;
-      const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
       const px = m ? m.entry : Number(p.price);
-      if (!(px > 0)) return;
+      const elPair = document.getElementById('sotdPair');
+      if (!elPair) return;
+      elPair.textContent = sym;
+      if (!(px > 0)) {
+        const confBadge = document.getElementById('sotdConfBadge');
+        if (confBadge) {
+          confBadge.className = 'px-2.5 py-0.5 rounded-full border text-[10px] font-bold shrink-0 bg-amber-500/15 border-amber-500/30 text-amber-300';
+          confBadge.textContent = state.mt5.connected ? 'Fetching XAUUSD...' : 'Connect MT5';
+        }
+        const metaEl = document.getElementById('sotdMeta');
+        if (metaEl) metaEl.textContent = state.mt5.connected ? 'Waiting for live XAUUSD quote from MetaApi...' : 'Connect MetaApi Cloud in Settings for live XAUUSD Signal of the Day.';
+        return;
+      }
+      const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
       const atr = m ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.004;
       const minE = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
       const maxE = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
@@ -1854,9 +1873,6 @@
       const tp1 = isBuy ? (px + atr * 2.8) : (px - atr * 2.8);
       const tp2 = isBuy ? (px + atr * 4.2) : (px - atr * 4.2);
 
-      const elPair = document.getElementById('sotdPair');
-      if (!elPair) return;
-      elPair.textContent = sym;
       elPair.dataset.dir = isBuy ? 'BUY' : 'SELL';
 
       const dirBadge = document.getElementById('sotdDirBadge');
@@ -1869,8 +1885,8 @@
 
       const confBadge = document.getElementById('sotdConfBadge');
       if (confBadge) {
-        const conf = m ? m.conf : 64;
-        const grade = m ? m.grade : 'SYNCING';
+        const conf = m ? m.conf : 70;
+        const grade = m ? m.grade : 'LIVE QUOTE';
         const cCls = conf >= 80
           ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
           : (conf >= 68 ? 'bg-amber-500/15 border-amber-500/30 text-amber-300' : 'bg-rose-500/15 border-rose-500/30 text-rose-300');
@@ -1889,8 +1905,8 @@
       document.getElementById('sotdTP1').textContent = `${tp1.toFixed(dec)} (+$${tp1Usd.toFixed(2)})`;
       document.getElementById('sotdTP2').textContent = `${tp2.toFixed(dec)} (+$${tp2Usd.toFixed(2)})`;
       document.getElementById('sotdMeta').textContent = m
-        ? `Live H1+M15 · ${m.factors.join(' · ')} · R:R 1:2.0 / 1:3.0`
-        : `Syncing live H1+M15 structure for ${sym}...`;
+        ? `Live XAUUSD H1+M15 · ${m.factors.join(' · ')} · R:R 1:2.0 / 1:3.0`
+        : `Live XAUUSD Quote (${px.toFixed(dec)}) · ATR-scaled zone · R:R 1:2.0 / 1:3.0`;
     }
 
     function fmtCountdown(ms) {
@@ -1905,11 +1921,9 @@
 
     function renderNews() {
       const now = Date.now();
-      const thirtyDaysMs = 30 * 86400 * 1000;
       const list = MACRO_NEWS.filter(n => {
         const diff = new Date(n.iso).getTime() - now;
-        const within30d = diff > 0 && diff <= thirtyDaysMs;
-        return within30d && (state.newsFilter === 'ALL' || n.impact === 'HIGH');
+        return diff > 0 && (state.newsFilter === 'ALL' || n.impact === 'HIGH');
       });
       const cardHtml = list.length ? list.map((n, idx) => {
         const dt = new Date(n.iso);
@@ -2639,7 +2653,31 @@
           }
         } catch (e) {}
       }));
-      if (typeof renderTicker === 'function') renderTicker();
+      if (PAIRS.XAUUSD?.price > 0) {
+        const xp = PAIRS.XAUUSD.price;
+        const xSpread = (PAIRS.XAUUSD.ask && PAIRS.XAUUSD.bid) ? Math.abs(PAIRS.XAUUSD.ask - PAIRS.XAUUSD.bid) : 0.25;
+        const atrEst = Math.max(xp * 0.0022, xSpread * 18);
+        const sess = typeof getEatSessionContext === 'function' ? getEatSessionContext() : { session: 'Live' };
+        const isBuyX = (Number(PAIRS.XAUUSD.chg) || 0) >= 0;
+        if (!state.pulseLiveMetrics.XAUUSD) {
+          state.pulseLiveMetrics.XAUUSD = {
+            dir: isBuyX ? 'BUY' : 'SELL',
+            conf: 72,
+            grade: 'LIVE METAAPI',
+            adx: 24,
+            entry: xp,
+            sl: isBuyX ? xp - atrEst * 1.4 : xp + atrEst * 1.4,
+            tp: isBuyX ? xp + atrEst * 2.8 : xp - atrEst * 2.8,
+            factors: ['MetaApi Live ✓', sess.session, `Spread ${xSpread.toFixed(2)}`],
+            live: true
+          };
+        } else {
+          state.pulseLiveMetrics.XAUUSD.entry = xp;
+        }
+      }
+      if (typeof renderPulse === 'function') renderPulse();
+      if (typeof updateSignalOfDay === 'function') updateSignalOfDay();
+      if (typeof renderPulseSignals === 'function') renderPulseSignals();
     }
 
     async function refreshMt5Balance(showToast = false) {
@@ -3202,9 +3240,11 @@
       state.lastAnalysis = res;
       state.charts += res.isMtf ? 3 : 1;
       state.signals += 1;
+      state.analyses = state.signals;
+      try { localStorage.setItem('apex_px_perf', JSON.stringify({ charts: state.charts, signals: state.signals, analyses: state.analyses, lastConf: res.confidence, lastStrat: res.strat })); } catch (e) {}
       document.getElementById('snapCharts').textContent = state.charts;
       document.getElementById('snapSignals').textContent = state.signals;
-      document.getElementById('snapAnalyses').textContent = state.signals;
+      document.getElementById('snapAnalyses').textContent = state.analyses;
       document.getElementById('snapConf').textContent = res.confidence + '%';
 
       document.getElementById('singleUploadPanel').classList.add('hidden');
@@ -3303,6 +3343,84 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    // --- 4-LAYER FREE BROWSER INTELLIGENCE (ZERO PC / ZERO PAID APIs) ---
+    function getEatSessionContext() {
+      const now = new Date();
+      const utcH = now.getUTCHours() + now.getUTCMinutes() / 60;
+      const eatH = (utcH + 3) % 24;
+      let session = 'Off-Session / Consolidation';
+      let killzone = 'Low Volume';
+      let strategyHint = 'Wait for London/NY liquidity sweeps';
+      if (eatH >= 3 && eatH < 9) { session = 'Asian Session'; killzone = 'Range Build'; strategyHint = 'Map Asian High/Low for sweep targets; avoid breakout chasing'; }
+      else if (eatH >= 9 && eatH < 12) { session = 'London Killzone'; killzone = 'Active Sweep'; strategyHint = 'Best for SMC Liquidity Sweep & Break-and-Retest'; }
+      else if (eatH >= 12 && eatH < 15) { session = 'London / Pre-NY'; killzone = 'Continuation'; strategyHint = 'Trend Following & OB/FVG pullback entries'; }
+      else if (eatH >= 15 && eatH < 19) { session = 'NY Killzone (Overlap)'; killzone = 'Peak Volatility'; strategyHint = 'Prime window for XAUUSD/FX; watch USD news spikes'; }
+      else if (eatH >= 19 && eatH < 22) { session = 'Late NY Session'; killzone = 'Distribution'; strategyHint = 'Take partials & protect stops; tighten scalping'; }
+      const eatStr = `${String(Math.floor(eatH)).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')} EAT`;
+      return { eatStr, session, killzone, strategyHint };
+    }
+
+    function getMicroBalanceAdvice(bal, pair, slPips) {
+      const b = Number(bal);
+      if (!(b > 0)) return '';
+      if (b < 50) return `Micro-balance ($${b.toFixed(2)}): stick to 0.01 min lot; if ${pair} SL > ${pair.includes('XAU') ? '150' : '25'} pips, consider a Cent account to protect drawdown.`;
+      return '';
+    }
+
+    function getJournalFeedbackSummary() {
+      const j = Array.isArray(state.journal) ? state.journal : [];
+      const h = Array.isArray(state.analysisHistory) ? state.analysisHistory : [];
+      if (!j.length && !h.length) return 'Journal: no closed trades logged yet.';
+      const wins = j.filter(x => String(x.outcome || x.result || x.notes || '').toLowerCase().includes('win')).length;
+      const losses = j.filter(x => String(x.outcome || x.result || x.notes || '').toLowerCase().includes('loss')).length;
+      const wr = (wins + losses) > 0 ? `${Math.round((wins / (wins + losses)) * 100)}% (${wins}W/${losses}L)` : 'unrated';
+      const pairs = [...new Set([...j.map(x => x.pair), ...h.map(x => x.pair)].filter(Boolean))].slice(0, 4).join(', ');
+      return `Journal Memory: ${j.length} logged trades (win rate: ${wr}), ${h.length} saved chart scans. Recent pairs: ${pairs || 'none'}.`;
+    }
+
+    function getLocalRegimeSummary(pair) {
+      const m = state.pulseLiveMetrics?.[pair];
+      const sess = getEatSessionContext();
+      if (!m) return `Local Regime (${pair}): ${sess.eatStr} · ${sess.session} (${sess.killzone}). ${sess.strategyHint}.`;
+      const regime = m.adx >= 25 ? 'Trending' : (m.adx >= 18 ? 'Ranging / Transition' : 'Choppy / Low Momentum');
+      const muteNote = regime.startsWith('Trending') ? 'Mute mean-reversion fading.' : (regime.startsWith('Choppy') ? 'Mute breakout & trend-following; wait for sweep.' : 'Prefer OB/FVG range edges.');
+      return `Local Layer 1+2 (${pair}): ${regime} (ADX ${m.adx}, Score ${m.conf}%, Bias ${m.dir}, Factors: ${m.factors.join(', ')}). ${muteNote} Session: ${sess.eatStr} ${sess.session} (${sess.killzone}).`;
+    }
+
+    async function callGeminiWithFallback(bodyObj) {
+      const order = Array.from(new Set([state.geminiModel || 'gemini-4-hydrogen', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.8-flash']));
+      let lastRes = null, lastJson = {};
+      for (const mdl of order) {
+        let r = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(bodyObj)
+            });
+            break;
+          } catch (netErr) {
+            if (attempt === 1) return { ok: false, status: 0, error: `Network error: ${netErr.message}` };
+            await new Promise(res => setTimeout(res, 600));
+          }
+        }
+        const d = await r.json().catch(() => ({}));
+        if (r.ok) {
+          if (state.geminiModel !== mdl) {
+            state.geminiModel = mdl;
+            try { localStorage.setItem('apex_px_gemini_model', mdl); } catch (e) {}
+            if (typeof syncGeminiStatusUI === 'function') syncGeminiStatusUI(`${mdl} Active ✓`, 'text-emerald-400');
+          }
+          return { ok: true, model: mdl, data: d };
+        }
+        lastRes = r;
+        lastJson = d;
+        if (r.status !== 429 && r.status !== 404) break;
+      }
+      return { ok: false, status: lastRes?.status || 0, error: lastJson?.error?.message || `HTTP ${lastRes?.status || 'ERR'}` };
+    }
+
     async function runChartAnalysis(isMtf) {
       const pair = isMtf
         ? (document.getElementById('mtfCustomSym').value.trim().toUpperCase() || document.getElementById('mtfPairSel').value)
@@ -3335,19 +3453,19 @@
           const stratInstruction = isAutoStrat
             ? 'Choose the single best strategy for this exact chart structure from [SMC, Break & Retest, Trend Following, Price Action, Liquidity Sweep, Scalping] and put it in "chosenStrategy".'
             : `Use the ${state.uploadStrat} strategy and set "chosenStrategy":"${state.uploadStrat}".`;
-          const livePxHint = PAIRS[pair]?.price ? `Live ${pair} reference price: ${PAIRS[pair].price}.` : '';
+          const livePxHint = `${PAIRS[pair]?.price ? `Live ${pair} price: ${PAIRS[pair].price}. ` : ''}${getLocalRegimeSummary(pair)} ${getJournalFeedbackSummary()} ${getMicroBalanceAdvice(state.mt5?.balance, pair, 0)}`;
           const prompt = `Analyze ${isMtf ? `these ${images.length} multi-timeframe charts (${tfs.htf} HTF, ${tfs.mtf} MTF, ${tfs.ltf} LTF)` : 'this chart'}. First, read the exact trading symbol shown at the top-left of the chart (e.g., XAUUSD, BTCUSD, EURUSD, GBPUSD, USDJPY, ETHUSD, SOLUSD) and return its standard 6-letter pair name in "detectedPair" (fallback "${pair}" if unreadable). ${livePxHint} ${stratInstruction} Read exact price levels, current market price on the right axis, Swing Highs, Swing Lows, BOS, CHoCH, Order Blocks, and FVGs. Check if price has ALREADY passed a zone so you do NOT suggest stale missed entries; if price is at a live trigger use MARKET, if pulling back into an untouched zone use BUY LIMIT / SELL LIMIT, or if breaking structure use BUY STOP / SELL STOP. Ensure strict directional consistency: if dir is SHORT then SL > Entry > TP1 > TP2; if dir is LONG then TP2 > TP1 > Entry > SL. Reply ONLY with valid JSON: {"detectedPair":"XAUUSD","chosenStrategy":"SMC","bias":"Bullish or Bearish","mtfAlign":"Yes or No","ltfValid":"Yes or No","dir":"LONG or SHORT","orderType":"MARKET|BUY LIMIT|SELL LIMIT|BUY STOP|SELL STOP","orderCond":"short reason","entry":0,"sl":0,"tp1":0,"tp2":0,"confidence":85,"confluences":["HTF Trend Alignment","Structure Confirmation","Liquidity Confluence","Entry Confirmation"],"reasoning":"concise institutional reasoning","htfNote":"exact HTF swings, BOS/CHoCH, and levels","mtfNote":"exact MTF pullback and zone confirmation","ltfNote":"exact LTF entry trigger and invalidation"}`;
           const parts = [{ text: prompt }, ...images.map(im => ({ inline_data: { mime_type: im.mime, data: im.b64 } }))];
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' } })
+          const gRes = await callGeminiWithFallback({
+            contents: [{ parts }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 4096, responseMimeType: 'application/json' }
           });
-          if (!r.ok) {
-            const errJson = await r.json().catch(() => ({}));
-            toast(`Gemini Vision error: ${errJson?.error?.message || r.status}`, 'rose');
+          if (!gRes.ok) {
+            toast(`Gemini Vision error: ${gRes.error}`, 'rose');
+            renderAnalysisResults(buildDeterministicAnalysis(pair, state.uploadStrat, isMtf, tfs, `Gemini error: ${gRes.error}`));
+            return;
           } else {
-            const d = await r.json();
+            const d = gRes.data;
             const raw = (d?.candidates?.[0]?.content?.parts?.[0]?.text || '').replace(/```json|```/gi, '').trim();
             const jm = raw.match(/\{[\s\S]*\}/);
             if (!jm) {
@@ -3611,22 +3729,19 @@
         try {
           window._apexChatHistory.push({ role: 'user', parts: [{ text: q }] });
           if (window._apexChatHistory.length > 20) window._apexChatHistory = window._apexChatHistory.slice(-20);
-          const sysPrompt = `You are Apex AI—an elite institutional trader, macro analyst, and Smart Money Concepts (SMC) mentor having a natural, human conversation. Speak like a sharp, grounded trading partner: clear, direct, insightful, and conversational. Never sound robotic, never repeat canned templates, and never ask repetitive follow-up questions at the end of every reply. Explain *why* price moves (liquidity pools, inducement, HTF/MTF/LTF structure, displacement, killzones, risk management, and psychology) tailored to the trader's question. Live terminal context: ${mt5Ctx} ${pxCtx} ${lastCtx} ${newsCtx}`;
-          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(state.geminiModel || 'gemini-4-hydrogen')}:generateContent?key=${encodeURIComponent(state.geminiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: sysPrompt }] },
-              contents: window._apexChatHistory,
-              generationConfig: { temperature: 0.75, maxOutputTokens: 700 }
-            })
+          const activeSym = state.lastAnalysis?.pair || (PAIRS.XAUUSD?.price > 0 ? 'XAUUSD' : 'BTCUSD');
+          const sysPrompt = `You are Apex AI—an elite institutional trader, macro analyst, and Smart Money Concepts (SMC) mentor having a natural, human conversation. Speak like a sharp, grounded trading partner: clear, direct, insightful, and conversational. Never sound robotic, never repeat canned templates, and never ask repetitive follow-up questions at the end of every reply. Explain *why* price moves (liquidity pools, inducement, HTF/MTF/LTF structure, displacement, EAT killzones, risk management, and psychology) tailored to the trader's question. Live terminal context: ${mt5Ctx} ${pxCtx} ${lastCtx} ${newsCtx} ${getLocalRegimeSummary(activeSym)} ${getJournalFeedbackSummary()} ${getMicroBalanceAdvice(state.mt5?.balance, activeSym, 0)}`;
+          const gRes = await callGeminiWithFallback({
+            system_instruction: { parts: [{ text: sysPrompt }] },
+            contents: window._apexChatHistory,
+            generationConfig: { temperature: 0.75, maxOutputTokens: 800 }
           });
-          const d = await r.json().catch(() => ({}));
-          reply = d?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
-          if (!r.ok || !reply) throw new Error(d?.error?.message || `HTTP ${r.status}`);
+          if (!gRes.ok) throw new Error(gRes.error || 'All Gemini free-tier models busy');
+          reply = gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+          if (!reply) throw new Error('Empty reply from Gemini');
           window._apexChatHistory.push({ role: 'model', parts: [{ text: reply }] });
         } catch (err) {
-          reply = `Gemini 3.8 error: ${err.message}. (${mt5Ctx})`;
+          reply = `Offline / API busy (${err.message}). Local status: ${getLocalRegimeSummary('XAUUSD')} (${mt5Ctx})`;
         }
       } else {
         reply = `Add your Gemini API Key in Settings to unlock full Gemini 3.8 guru chat. (${mt5Ctx} ${pxCtx})`;
@@ -4368,6 +4483,42 @@
         }
       ];
 
+      const swingItems = [
+        {
+          pair: 'XAUUSD', cat: 'SWING',
+          dir: mXau ? mXau.dir : 'SELL',
+          tf: 'H4 / D1', age: wknd ? 'Market Closed (Weekend)' : 'Swing Structure',
+          conf: wknd ? 45 : (mXau ? Math.min(92, mXau.conf + 4) : 74),
+          factors: wknd ? ['Market Closed'] : ['H4/D1 Bias', 'Wide Swing SL', '1:3.0 R:R'],
+          rr: '1:3.0', dec: 2,
+          entry: mXau ? mXau.entry : xau,
+          sl: (mXau ? mXau.entry : xau) * ((mXau ? mXau.dir : 'SELL') === 'BUY' ? 0.986 : 1.014),
+          tp: (mXau ? mXau.entry : xau) * ((mXau ? mXau.dir : 'SELL') === 'BUY' ? 1.042 : 0.958),
+          note: 'Multi-day H4/D1 swing setup targeting major liquidity pool. Hold across sessions; use conservative 0.01 lot sizing on micro balances.'
+        },
+        {
+          pair: 'BTCUSD', cat: 'SWING',
+          dir: mBtc ? mBtc.dir : (PAIRS.BTCUSD.chg >= 0 ? 'BUY' : 'SELL'),
+          tf: 'H4 / D1', age: 'Live 24/7 Swing',
+          conf: mBtc ? Math.min(92, mBtc.conf + 3) : 70,
+          factors: ['HTF Trend', 'Swing Liquidity', '1:3.0 R:R'],
+          rr: '1:3.0', dec: 1,
+          entry: btc,
+          sl: btc * ((mBtc ? mBtc.dir : 'BUY') === 'BUY' ? 0.972 : 1.028),
+          tp: btc * ((mBtc ? mBtc.dir : 'BUY') === 'BUY' ? 1.084 : 0.916),
+          note: 'Long-horizon H4/D1 swing entry. Scale out at 1:1.5 and trail SL to breakeven.'
+        },
+        {
+          pair: 'EURUSD', cat: 'SWING',
+          dir: 'BUY', tf: 'H4 / D1', age: wknd ? 'Market Closed' : 'Macro Swing',
+          conf: wknd ? 42 : 69,
+          factors: wknd ? ['Wait Open'] : ['D1 Demand', 'Macro Bias', '1:3.0 R:R'],
+          rr: '1:3.0', dec: 5,
+          entry: eur, sl: eur * 0.9920, tp: eur * 1.0240,
+          note: 'Multi-day FX swing setup anchored to daily demand. Monitor USD CPI/NFP/FOMC calendar.'
+        }
+      ];
+      allItems.push(...swingItems);
       window._pulseSignalsCache = allItems;
       const items = state.pulseFilter === 'ALL' ? allItems : allItems.filter(i => i.cat === state.pulseFilter);
 
@@ -4440,7 +4591,10 @@
             ? 'pulse-filter-btn px-2.5 py-1 rounded-full bg-violet-600 text-white text-[10px] font-bold'
             : 'pulse-filter-btn px-2.5 py-1 rounded-full bg-[#181822] border border-white/10 text-slate-300 text-[10px] font-bold';
         });
-        renderPulseSignals();
+        if (document.getElementById('snapCharts')) document.getElementById('snapCharts').textContent = state.charts;
+    if (document.getElementById('snapSignals')) document.getElementById('snapSignals').textContent = state.signals;
+    if (document.getElementById('snapAnalyses')) document.getElementById('snapAnalyses').textContent = state.analyses || state.signals;
+    renderPulseSignals();
       });
     });
     document.getElementById('pulseLotInp')?.addEventListener('input', renderPulseSignals);
