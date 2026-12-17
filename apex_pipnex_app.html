@@ -714,6 +714,114 @@
         </div>
       </div>
 
+      <!-- SAFE TREND-PYRAMIDING REVERSE MARTINGALE & BASKET TP -->
+      <div id="pyramidCard" class="px-card p-4 space-y-3 border border-emerald-500/25">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-extrabold text-white tracking-wide flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Pyramiding Martingale &amp; Basket TP</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Winning-trend only • BE lock before every added layer</div>
+          </div>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+            <input id="pyrMasterToggle" type="checkbox" checked class="sr-only peer" />
+            <div class="relative w-10 h-5 rounded-full bg-slate-700 peer-checked:bg-emerald-500 transition-colors">
+              <span class="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform peer-checked:translate-x-5"></span>
+            </div>
+            <span id="pyrMasterLbl" class="text-[10px] font-bold text-emerald-300">ON</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 px-inner px-3 py-2 text-[10px]">
+          <span class="text-slate-400">Micro-Capital Guardrail ($10+ Ready)</span>
+          <span id="pyrGuardBadge" class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Checking Balance...</span>
+        </div>
+
+        <!-- Controls Grid -->
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="px-inner p-2.5">
+            <div class="text-[10px] text-slate-400">Max Layers (max_layers)</div>
+            <input id="pyrMaxLayers" type="number" min="1" max="5" step="1" value="3" class="w-full bg-transparent text-white font-mono-num font-bold mt-0.5 focus:outline-none" />
+          </div>
+          <div class="px-inner p-2.5">
+            <div class="text-[10px] text-slate-400">Lot Multiplier (pyramid_mult)</div>
+            <select id="pyrMult" class="w-full bg-transparent text-white font-mono-num font-bold mt-0.5 focus:outline-none">
+              <option value="1.0" class="bg-[#111117]">1.0x (Flat)</option>
+              <option value="1.5" selected class="bg-[#111117]">1.5x (Safe)</option>
+              <option value="2.0" class="bg-[#111117]">2.0x (Aggressive)</option>
+            </select>
+          </div>
+          <div class="px-inner p-2.5">
+            <div class="text-[10px] text-slate-400">Step Trigger (step_atr_mult)</div>
+            <input id="pyrStepAtr" type="number" min="0.5" max="3.0" step="0.1" value="1.0" class="w-full bg-transparent text-white font-mono-num font-bold mt-0.5 focus:outline-none" />
+          </div>
+          <div class="px-inner p-2.5">
+            <div class="text-[10px] text-slate-400">Max Spread Guard ($)</div>
+            <input id="pyrMaxSpread" type="number" min="0.1" max="5.0" step="0.1" value="0.8" class="w-full bg-transparent text-white font-mono-num font-bold mt-0.5 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="px-inner p-2.5">
+            <div class="text-[10px] text-slate-400">Basket TP Mode</div>
+            <select id="pyrTpMode" class="w-full bg-transparent text-emerald-300 font-bold mt-0.5 focus:outline-none text-[11px]">
+              <option value="R_MULT" selected class="bg-[#111117]">Dynamic R-Multiple</option>
+              <option value="PCT_EQUITY" class="bg-[#111117]">% Equity Basket TP</option>
+              <option value="FIXED_USD" class="bg-[#111117]">Fixed $ Basket TP</option>
+            </select>
+          </div>
+          <div class="px-inner p-2.5">
+            <div id="pyrTpValLbl" class="text-[10px] text-slate-400">Basket TP Target (R)</div>
+            <input id="pyrTpVal" type="number" min="0.5" max="100" step="0.5" value="3.0" class="w-full bg-transparent text-emerald-300 font-mono-num font-bold mt-0.5 focus:outline-none" />
+          </div>
+        </div>
+
+        <label class="flex items-center justify-between px-inner px-3 py-2 text-[11px] cursor-pointer">
+          <span class="text-slate-300 font-semibold">Global Basket Trailing Stop (2+ Layers)</span>
+          <input id="pyrTrailToggle" type="checkbox" checked class="accent-emerald-500 w-4 h-4" />
+        </label>
+
+        <!-- LIVE BASKET MONITOR WIDGET -->
+        <div class="bg-[#09090d] rounded-xl p-3 border border-emerald-500/20 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Live Basket Monitor</span>
+            <span id="pyrBeStatus" class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px] font-bold">IDLE · NO LAYERS</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-[11px] font-mono-num">
+            <div>
+              <div class="text-[9px] text-slate-500">ACTIVE LAYERS</div>
+              <div id="pyrMonLayers" class="font-bold text-white">0 / 3</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500">TOTAL EXPOSURE</div>
+              <div id="pyrMonLots" class="font-bold text-violet-300">0.00 lots</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500">COMBINED FLOATING P&amp;L</div>
+              <div id="pyrMonPnl" class="font-bold text-slate-300">$0.00</div>
+            </div>
+            <div>
+              <div class="text-[9px] text-slate-500">DIST TO BASKET TP</div>
+              <div id="pyrMonDist" class="font-bold text-emerald-400">—</div>
+            </div>
+          </div>
+          <div id="pyrMonLineInfo" class="text-[10px] text-emerald-300/90 font-mono-num pt-1 border-t border-white/5">
+            BASKET TP Line: Waiting for live position / preview on chart
+          </div>
+          <div id="pyrEventLog" class="text-[10px] text-slate-400 font-mono-num max-h-16 overflow-y-auto space-y-0.5"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="pyrSyncBtn" type="button" class="py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[11px] font-bold">
+            Sync MT5 Basket
+          </button>
+          <button id="pyrCloseAllBtn" type="button" class="py-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[11px] font-bold">
+            Close All Basket
+          </button>
+        </div>
+      </div>
+
       <!-- Sticky Bottom Start / Stop Session Button -->
       <button id="openStartSessionBtn" type="button" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-extrabold text-xs tracking-wide flex items-center justify-center gap-2 shadow-lg">
         <i data-lucide="play" class="w-4 h-4"></i>
@@ -2315,8 +2423,11 @@
 
       const highs = candles.map(c => c.hi);
       const lows = candles.map(c => c.lo);
-      const maxP = Math.max(...highs, tp);
-      const minP = Math.min(...lows, sl);
+      const basketTpPrice = (window.pyramidManager && typeof window.pyramidManager.getBasketTpPrice === 'function')
+        ? window.pyramidManager.getBasketTpPrice(sym, entry, sl, isSellAi ? 'SELL' : 'BUY')
+        : null;
+      const maxP = Math.max(...highs, tp, ...(basketTpPrice > 0 ? [basketTpPrice] : []));
+      const minP = Math.min(...lows, sl, ...(basketTpPrice > 0 ? [basketTpPrice] : []));
       const pad = (maxP - minP) * 0.12 || px * 0.002;
       const yOf = val => h - 18 - ((val - (minP - pad)) / ((maxP + pad) - (minP - pad))) * (h - 32);
 
@@ -2417,6 +2528,29 @@
         ctx.fillRect(cx - cw / 2, top, cw, Math.max(2, bot - top));
       });
 
+      // Bright green horizontal BASKET TP line
+      if (basketTpPrice > 0) {
+        const yBtp = yOf(basketTpPrice);
+        ctx.save();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(8, yBtp);
+        ctx.lineTo(w - 54, yBtp);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#16a34a';
+        const isLiveBtp = window.pyramidManager && window.pyramidManager.activeBasket.length > 0;
+        const btpLbl = `${isLiveBtp ? 'BASKET TP' : 'PROJ BASKET TP'} ${basketTpPrice.toFixed(dec)}`;
+        const lblW = Math.min(w - 70, btpLbl.length * 5.6 + 10);
+        ctx.fillRect(10, Math.max(4, Math.min(h - 18, yBtp - 14)), lblW, 13);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 8.5px Inter, sans-serif';
+        ctx.fillText(btpLbl, 14, Math.max(13, Math.min(h - 8, yBtp - 4.5)));
+        ctx.restore();
+      }
+
       // Right price axis
       ctx.fillStyle = '#94a3b8';
       ctx.font = '10px JetBrains Mono, monospace';
@@ -2425,6 +2559,11 @@
         ctx.fillStyle = idx === 0 ? '#34d399' : idx === 2 ? '#fb7185' : '#ffffff';
         ctx.fillText(val.toFixed(dec), w - 52, Math.max(12, Math.min(h - 6, yy + 3)));
       });
+      if (basketTpPrice > 0) {
+        const yb = yOf(basketTpPrice);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillText(basketTpPrice.toFixed(dec), w - 52, Math.max(12, Math.min(h - 6, yb + 3)));
+      }
     }
 
     function syncMt5UI() {
@@ -4852,6 +4991,531 @@
     }
     setInterval(() => { if (state.mt5.connected && (state.mt5.bridgeUrl || state.mt5.mode === 'metaapi')) refreshMt5Balance(false); }, 15000);
     if (window.lucide) lucide.createIcons();
+  
+    // ============================================================
+    // SAFE TREND-PYRAMIDING REVERSE MARTINGALE & BASKET TP ENGINE
+    // ============================================================
+    class PyramidManager {
+      constructor() {
+        this.cfg = {
+          enabled: true,
+          maxLayers: 3,
+          pyramidMult: 1.5,
+          stepAtrMult: 1.0,
+          basketTpMode: 'R_MULT', // R_MULT | PCT_EQUITY | FIXED_USD
+          basketTpVal: 3.0,
+          basketTrail: true,
+          maxSpread: 0.8
+        };
+        this.activeBasket = []; // [{ id, pair, symbol, dir, volume, entry, sl, tp, beConfirmed, initialRiskUsd, unrealizedPnl }]
+        this.basketDirection = null;
+        this.basketPair = 'XAUUSD';
+        this.initialRiskUsd = 0;
+        this.events = [];
+        this.trailStopPrice = null;
+        this.haltedReason = '';
+        this.dailyLossLimitPct = 10;
+        this._busy = false;
+        this.load();
+      }
+
+      load() {
+        try {
+          const raw = localStorage.getItem('apex_px_pyramid_cfg');
+          if (raw) Object.assign(this.cfg, JSON.parse(raw));
+        } catch (e) {}
+      }
+
+      save() {
+        try { localStorage.setItem('apex_px_pyramid_cfg', JSON.stringify(this.cfg)); } catch (e) {}
+      }
+
+      logEvent(msg) {
+        const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
+        this.events.unshift(`[${ts}] ${msg}`);
+        if (this.events.length > 12) this.events.pop();
+        this.renderWidget();
+        const box = document.getElementById('autoLogBox');
+        if (box) {
+          const el = document.createElement('div');
+          el.className = 'text-emerald-300/90';
+          el.textContent = `[PYRAMID ${ts}] ${msg}`;
+          box.prepend(el);
+        }
+      }
+
+      contractValue(pair) {
+        const p = String(pair || 'XAUUSD').toUpperCase();
+        if (p.includes('XAU')) return 100;     // 100 oz / standard lot
+        if (p.includes('BTC')) return 1;       // 1 BTC / lot
+        if (p.includes('ETH')) return 10;      // 10 ETH / lot
+        if (p.includes('JPY')) return 1000;    // approx USD per 1.00 JPY move per lot
+        return 100000;                         // FX majors
+      }
+
+      roundLot(val) {
+        return Math.max(0.01, Math.round(val * 100) / 100);
+      }
+
+      getEffectiveMaxLayers(balance, freeMargin) {
+        const bal = Number(balance) || 0;
+        // Micro-Capital Margin Guardrail: under $25.00, cap at 1 open position (Sequential Reverse Martingale mode)
+        if (bal > 0 && bal < 25.0) return 1;
+        // Require at least ~$10 free margin cushion before allowing extra layers
+        if (freeMargin !== null && freeMargin !== undefined && Number(freeMargin) < 10.0) return 1;
+        return Math.max(1, Math.min(5, Number(this.cfg.maxLayers) || 3));
+      }
+
+      calcPnlUsd(pair, dir, entry, markPrice, volume) {
+        const mult = this.contractValue(pair);
+        const diff = dir === 'BUY' ? (markPrice - entry) : (entry - markPrice);
+        return diff * volume * mult;
+      }
+
+      getBasketTargetUsd(balance) {
+        const bal = Math.max(10, Number(balance) || Number(state.mt5.balance) || 25);
+        if (this.cfg.basketTpMode === 'PCT_EQUITY') {
+          return bal * (Math.max(1, Number(this.cfg.basketTpVal) || 15) / 100);
+        }
+        if (this.cfg.basketTpMode === 'FIXED_USD') {
+          return Math.max(0.5, Number(this.cfg.basketTpVal) || 10);
+        }
+        // Dynamic R-Multiple Basket TP (default 3.0R of initial Layer 1 risk)
+        const rBase = this.initialRiskUsd > 0 ? this.initialRiskUsd : Math.max(1.0, bal * 0.05);
+        return rBase * Math.max(1, Number(this.cfg.basketTpVal) || 3.0);
+      }
+
+      getTotalLots() {
+        return this.activeBasket.reduce((s, p) => s + (Number(p.volume) || 0), 0);
+      }
+
+      getTotalFloatingPnl(bid, ask) {
+        if (!this.activeBasket.length) return 0;
+        return this.activeBasket.reduce((sum, p) => {
+          const mark = p.dir === 'BUY' ? (bid > 0 ? bid : p.entry) : (ask > 0 ? ask : p.entry);
+          const live = (bid > 0 || ask > 0) ? this.calcPnlUsd(p.pair, p.dir, p.entry, mark, p.volume) : (Number(p.unrealizedPnl) || 0);
+          p.unrealizedPnl = live;
+          return sum + live;
+        }, 0);
+      }
+
+      // Exact price where combined floating P&L across all open layers hits targetUsd
+      getBasketTpPrice(pair, previewEntry = 0, previewSl = 0, previewDir = 'BUY') {
+        const bal = Number(state.mt5.balance) || 25;
+        if (this.activeBasket.length > 0) {
+          const first = this.activeBasket[0];
+          const targetUsd = this.getBasketTargetUsd(bal);
+          const mult = this.contractValue(first.pair);
+          const totalVol = this.getTotalLots();
+          if (!(totalVol > 0) || !(mult > 0)) return null;
+          // sum(vol_i * (P - entry_i)) * mult = targetUsd  (for BUY)
+          // => P * totalVol - sum(vol_i * entry_i) = targetUsd / mult
+          const weightedEntry = this.activeBasket.reduce((s, p) => s + p.volume * p.entry, 0) / totalVol;
+          const deltaPrice = targetUsd / (totalVol * mult);
+          return first.dir === 'BUY' ? (weightedEntry + deltaPrice) : (weightedEntry - deltaPrice);
+        }
+        // When flat and Pyramiding is ON, show a projected BASKET TP preview on chart
+        if (!this.cfg.enabled || !(previewEntry > 0) || !(previewSl > 0)) return null;
+        const rDist = Math.abs(previewEntry - previewSl);
+        const targetMult = this.cfg.basketTpMode === 'R_MULT' ? Math.max(1, Number(this.cfg.basketTpVal) || 3.0) : 2.5;
+        const projDelta = rDist * targetMult * 0.72; // Combined basket typically reaches 3R slightly closer with pyramided lots
+        return previewDir === 'BUY' ? (previewEntry + projDelta) : (previewEntry - projDelta);
+      }
+
+      async modifyMetaPositionSl(positionId, newSl, currentTp = null) {
+        if (state.mt5.mode !== 'metaapi' || !state.mt5.metaToken || !state.mt5.metaAccountId) {
+          return { ok: false, error: 'MetaApi not connected' };
+        }
+        const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/trade`;
+        const payload = {
+          actionType: 'POSITION_MODIFY',
+          positionId: String(positionId),
+          stopLoss: Number(newSl)
+        };
+        if (currentTp && currentTp > 0) payload.takeProfit = Number(currentTp);
+        try {
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'auth-token': state.mt5.metaToken },
+            body: JSON.stringify(payload)
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || (d.numericCode && d.numericCode !== 10009 && d.numericCode !== 10008)) {
+            return { ok: false, error: d.message || d.stringCode || `Modify failed (${r.status})` };
+          }
+          return { ok: true, data: d };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      }
+
+      async closeMetaPosition(positionId) {
+        const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/trade`;
+        try {
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'auth-token': state.mt5.metaToken },
+            body: JSON.stringify({ actionType: 'POSITION_CLOSE_ID', positionId: String(positionId) })
+          });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok || (d.numericCode && d.numericCode !== 10009 && d.numericCode !== 10008)) {
+            return { ok: false, error: d.message || d.stringCode || `Close failed (${r.status})` };
+          }
+          return { ok: true, data: d };
+        } catch (err) {
+          return { ok: false, error: err.message };
+        }
+      }
+
+      async syncLivePositions(pair = 'XAUUSD') {
+        if (state.mt5.mode !== 'metaapi' || !state.mt5.connected || !state.mt5.metaToken || !state.mt5.metaAccountId) {
+          this.renderWidget();
+          return this.activeBasket;
+        }
+        try {
+          const sym = await resolveMetaSymbol(pair);
+          const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/positions`;
+          const r = await fetch(url, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } });
+          if (!r.ok) return this.activeBasket;
+          const allPos = await r.json().catch(() => []);
+          if (!Array.isArray(allPos)) return this.activeBasket;
+          const matching = allPos.filter(p => String(p.symbol || '').toUpperCase() === sym.toUpperCase());
+          this.activeBasket = matching.map(p => {
+            const dir = String(p.type || '').includes('SELL') ? 'SELL' : 'BUY';
+            const entry = Number(p.openPrice) || 0;
+            const sl = Number(p.stopLoss) || 0;
+            const beOk = dir === 'BUY' ? (sl >= entry && entry > 0) : (sl > 0 && sl <= entry);
+            const rDist = (sl > 0 && !beOk) ? Math.abs(entry - sl) : (entry * 0.003);
+            return {
+              id: p.id,
+              pair,
+              symbol: p.symbol,
+              dir,
+              volume: Number(p.volume) || 0.01,
+              entry,
+              sl,
+              tp: Number(p.takeProfit) || 0,
+              beConfirmed: beOk,
+              initialRiskUsd: rDist * (Number(p.volume) || 0.01) * this.contractValue(pair),
+              unrealizedPnl: Number(p.unrealizedProfit ?? p.profit) || 0
+            };
+          });
+          this.basketPair = pair;
+          this.basketDirection = this.activeBasket.length ? this.activeBasket[0].dir : null;
+          if (this.activeBasket.length && !(this.initialRiskUsd > 0)) {
+            this.initialRiskUsd = this.activeBasket[0].initialRiskUsd || 1.5;
+          }
+          this.renderWidget();
+          return this.activeBasket;
+        } catch (err) {
+          this.logEvent(`Sync error: ${err.message}`);
+          return this.activeBasket;
+        }
+      }
+
+      async closeAllBasket(reason = 'MANUAL') {
+        if (!this.activeBasket.length) {
+          toast('No active pyramid basket positions to close', 'amber');
+          return;
+        }
+        const totalPnl = this.activeBasket.reduce((s, p) => s + (Number(p.unrealizedPnl) || 0), 0);
+        const layers = this.activeBasket.length;
+        const totalLots = this.getTotalLots();
+        this.logEvent(`Closing ${layers}x layer basket (${reason}) | Est P&L: $${totalPnl.toFixed(2)}`);
+        let closed = 0;
+        for (const p of [...this.activeBasket]) {
+          const res = await this.closeMetaPosition(p.id);
+          if (res.ok) closed++;
+          else this.logEvent(`Close #${p.id} error: ${res.error}`);
+        }
+        // Log combined basket result to persistent trade journal
+        if (Array.isArray(state.journal)) {
+          state.journal.unshift({
+            time: new Date().toISOString(),
+            pair: this.basketPair,
+            dir: this.basketDirection || 'BUY',
+            strategy: `Pyramid (${layers}L · ${reason})`,
+            lots: Number(totalLots.toFixed(2)),
+            pnl: Number(totalPnl.toFixed(2)),
+            outcome: totalPnl >= 0 ? 'WIN' : 'LOSS'
+          });
+          try { localStorage.setItem('apex_px_journal', JSON.stringify(state.journal.slice(0, 200))); } catch (e) {}
+        }
+        this.activeBasket = [];
+        this.basketDirection = null;
+        this.initialRiskUsd = 0;
+        this.trailStopPrice = null;
+        toast(`Closed ${closed}/${layers} basket layers (${reason}) — P&L $${totalPnl.toFixed(2)}`, totalPnl >= 0 ? 'emerald' : 'rose');
+        this.renderWidget();
+        refreshMt5Balance(false);
+      }
+
+      async onTick({ pair = 'XAUUSD', bid = 0, ask = 0, balance = null, freeMargin = null, atr = 0, swingLow = 0, swingHigh = 0, continuationOk = true }) {
+        if (!this.cfg.enabled || this._busy) return;
+        this._busy = true;
+        try {
+          const bal = balance !== null ? Number(balance) : (Number(state.mt5.balance) || 0);
+          const spread = (ask > 0 && bid > 0) ? Math.abs(ask - bid) : 0;
+          const effMax = this.getEffectiveMaxLayers(bal, freeMargin);
+
+          // Circuit Breaker: halt new pyramid layers on spread spike while keeping BE SLs active
+          if (spread > Number(this.cfg.maxSpread || 0.8)) {
+            this.haltedReason = `Spread spike ($${spread.toFixed(2)} > $${Number(this.cfg.maxSpread).toFixed(2)}) — new layers paused`;
+          } else {
+            this.haltedReason = '';
+          }
+
+          if (!this.activeBasket.length) {
+            this.renderWidget(bid, ask);
+            return;
+          }
+
+          const totalPnl = this.getTotalFloatingPnl(bid, ask);
+          const targetUsd = this.getBasketTargetUsd(bal);
+
+          // 1. Unified Basket Take-Profit Exit
+          if (totalPnl >= targetUsd) {
+            this.logEvent(`BASKET TP HIT: $${totalPnl.toFixed(2)} >= $${targetUsd.toFixed(2)}!`);
+            await this.closeAllBasket('BASKET_TP');
+            return;
+          }
+
+          const dir = this.activeBasket[0].dir;
+          const dec = getPairDecimals(pair, ask || bid || 3000);
+          const spreadBuf = Math.max(spread * 1.2, pair.includes('XAU') ? 0.25 : 0.00015);
+
+          // 2. Global Basket Trailing Stop (once 2+ layers are active)
+          if (this.cfg.basketTrail && this.activeBasket.length >= 2) {
+            const candidateSl = dir === 'BUY' ? swingLow : swingHigh;
+            if (candidateSl > 0) {
+              const improve = this.trailStopPrice === null || (dir === 'BUY' ? candidateSl > this.trailStopPrice : candidateSl < this.trailStopPrice);
+              if (improve) {
+                this.trailStopPrice = Number(candidateSl.toFixed(dec));
+                this.logEvent(`Basket Trail updated to ${this.trailStopPrice}`);
+                for (const p of this.activeBasket) {
+                  await this.modifyMetaPositionSl(p.id, this.trailStopPrice, p.tp || null);
+                }
+              }
+            }
+            const curPrice = dir === 'BUY' ? bid : ask;
+            if (this.trailStopPrice > 0 && curPrice > 0) {
+              const hitTrail = dir === 'BUY' ? curPrice <= this.trailStopPrice : curPrice >= this.trailStopPrice;
+              if (hitTrail) {
+                await this.closeAllBasket('BASKET_TRAIL');
+                return;
+              }
+            }
+          }
+
+          // 3. Strictly Winning-Trend Pyramiding: Lock previous layer to BE BEFORE adding next layer
+          const last = this.activeBasket[this.activeBasket.length - 1];
+          const curMark = dir === 'BUY' ? bid : ask;
+          const moveFav = dir === 'BUY' ? (curMark - last.entry) : (last.entry - curMark);
+          const stepReq = Math.max(
+            atr > 0 ? atr * Number(this.cfg.stepAtrMult || 1.0) : (last.entry * 0.002),
+            last.sl > 0 && !last.beConfirmed ? Math.abs(last.entry - last.sl) : 0
+          );
+
+          // Step A: Move SL to Break-Even (+ spread buffer) once +1.0R / step reached
+          if (!last.beConfirmed && moveFav >= stepReq && curMark > 0) {
+            const beSl = Number((dir === 'BUY' ? (last.entry + spreadBuf) : (last.entry - spreadBuf)).toFixed(dec));
+            this.logEvent(`Layer ${this.activeBasket.length} hit +1R — locking SL to BE @ ${beSl}...`);
+            const mod = await this.modifyMetaPositionSl(last.id, beSl, last.tp || null);
+            if (mod.ok) {
+              last.sl = beSl;
+              last.beConfirmed = true;
+              this.logEvent(`Broker confirmed BE lock on Layer ${this.activeBasket.length} (#${last.id})`);
+            } else {
+              this.logEvent(`BE lock failed — next layer blocked: ${mod.error}`);
+            }
+          }
+
+          // Step B: Only add next layer AFTER BE confirmed, NOT halted, balance >= $25, and continuation valid
+          if (last.beConfirmed && !this.haltedReason && continuationOk && this.activeBasket.length < effMax && moveFav >= stepReq) {
+            const baseLot = this.activeBasket[0].volume || 0.01;
+            const nextLot = this.roundLot(baseLot * Math.pow(Number(this.cfg.pyramidMult || 1.5), this.activeBasket.length));
+            const slDist = Math.max(atr > 0 ? atr * 1.1 : (curMark * 0.0025), spreadBuf * 2);
+            const newSl = Number((dir === 'BUY' ? (curMark - slDist) : (curMark + slDist)).toFixed(dec));
+            this.logEvent(`Opening Layer ${this.activeBasket.length + 1}/${effMax}: ${dir} ${nextLot} lots (SL ${newSl})`);
+            const res = await sendMt5Order({
+              pair,
+              orderType: `MARKET ${dir}`,
+              entry: 'Live price',
+              sl: newSl.toFixed(dec),
+              tp: '—',
+              lots: nextLot,
+              count: 1
+            });
+            if (res.ok) {
+              await this.syncLivePositions(pair);
+            }
+          }
+
+          this.renderWidget(bid, ask);
+        } finally {
+          this._busy = false;
+        }
+      }
+
+      renderWidget(bid = 0, ask = 0) {
+        const bal = Number(state.mt5.balance) || 0;
+        const guardEl = document.getElementById('pyrGuardBadge');
+        if (guardEl) {
+          if (this.haltedReason) {
+            guardEl.textContent = 'HALTED · SPREAD';
+            guardEl.className = 'px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold';
+          } else if (bal > 0 && bal < 25.0) {
+            guardEl.textContent = `SEQ-MODE ($${bal.toFixed(2)} < $25)`;
+            guardEl.className = 'px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold';
+          } else {
+            guardEl.textContent = `PYRAMID READY (${this.cfg.maxLayers}L)`;
+            guardEl.className = 'px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold';
+          }
+        }
+        const effMax = this.getEffectiveMaxLayers(bal, null);
+        const layersEl = document.getElementById('pyrMonLayers');
+        if (layersEl) layersEl.textContent = `${this.activeBasket.length} / ${effMax}`;
+
+        const lotsEl = document.getElementById('pyrMonLots');
+        if (lotsEl) lotsEl.textContent = `${this.getTotalLots().toFixed(2)} lots`;
+
+        const beEl = document.getElementById('pyrBeStatus');
+        if (beEl) {
+          const allBe = this.activeBasket.length > 0 && this.activeBasket.every(p => p.beConfirmed);
+          if (!this.activeBasket.length) {
+            beEl.textContent = this.cfg.enabled ? 'IDLE · NO LAYERS' : 'DISABLED';
+            beEl.className = 'px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[9px] font-bold';
+          } else if (this.trailStopPrice > 0 && this.activeBasket.length >= 2) {
+            beEl.textContent = `TRAIL @ ${this.trailStopPrice}`;
+            beEl.className = 'px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[9px] font-bold';
+          } else if (allBe) {
+            beEl.textContent = 'BE LOCKED ✓';
+            beEl.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold';
+          } else {
+            beEl.textContent = 'WATCHING +1.0R';
+            beEl.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold';
+          }
+        }
+
+        const pnl = this.activeBasket.length ? this.getTotalFloatingPnl(bid, ask) : 0;
+        const pnlEl = document.getElementById('pyrMonPnl');
+        if (pnlEl) {
+          pnlEl.textContent = `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`;
+          pnlEl.className = `font-bold ${pnl > 0 ? 'text-emerald-400' : pnl < 0 ? 'text-rose-400' : 'text-slate-300'}`;
+        }
+
+        const targetUsd = this.getBasketTargetUsd(bal);
+        const distEl = document.getElementById('pyrMonDist');
+        if (distEl) {
+          distEl.textContent = this.activeBasket.length ? `$${Math.max(0, targetUsd - pnl).toFixed(2)} left` : '—';
+        }
+
+        const infoEl = document.getElementById('pyrMonLineInfo');
+        if (infoEl) {
+          const sym = document.getElementById('autoSymbolSel')?.value || 'XAUUSD';
+          const dec = getPairDecimals(sym, PAIRS[sym]?.price || 3000);
+          const btp = this.getBasketTpPrice(sym, Number(document.getElementById('aiSetupEntry')?.textContent) || 0, Number(document.getElementById('aiSetupStop')?.textContent) || 0, 'BUY');
+          if (btp > 0) {
+            infoEl.textContent = `${this.activeBasket.length ? 'LIVE' : 'PREVIEW'} BASKET TP Line: ${btp.toFixed(dec)} (Target $${targetUsd.toFixed(2)})`;
+          } else {
+            infoEl.textContent = 'BASKET TP Line: Waiting for live position / preview on chart';
+          }
+        }
+
+        const logEl = document.getElementById('pyrEventLog');
+        if (logEl) {
+          logEl.innerHTML = this.events.slice(0, 4).map(e => `<div>${escapeHtml(e)}</div>`).join('');
+        }
+      }
+    }
+
+    window.pyramidManager = new PyramidManager();
+
+    function bindPyramidControls() {
+      const m = window.pyramidManager;
+      const tog = document.getElementById('pyrMasterToggle');
+      const lbl = document.getElementById('pyrMasterLbl');
+      const maxL = document.getElementById('pyrMaxLayers');
+      const mult = document.getElementById('pyrMult');
+      const step = document.getElementById('pyrStepAtr');
+      const spr = document.getElementById('pyrMaxSpread');
+      const mode = document.getElementById('pyrTpMode');
+      const val = document.getElementById('pyrTpVal');
+      const valLbl = document.getElementById('pyrTpValLbl');
+      const trail = document.getElementById('pyrTrailToggle');
+
+      const syncLbl = () => {
+        if (lbl) { lbl.textContent = m.cfg.enabled ? 'ON' : 'OFF'; lbl.className = `text-[10px] font-bold ${m.cfg.enabled ? 'text-emerald-300' : 'text-slate-400'}`; }
+        if (valLbl) {
+          valLbl.textContent = m.cfg.basketTpMode === 'PCT_EQUITY' ? 'Basket TP Target (%)' : (m.cfg.basketTpMode === 'FIXED_USD' ? 'Basket TP Target ($)' : 'Basket TP Target (R)');
+        }
+      };
+
+      if (tog) tog.checked = !!m.cfg.enabled;
+      if (maxL) maxL.value = m.cfg.maxLayers;
+      if (mult) mult.value = String(m.cfg.pyramidMult);
+      if (step) step.value = m.cfg.stepAtrMult;
+      if (spr) spr.value = m.cfg.maxSpread;
+      if (mode) mode.value = m.cfg.basketTpMode;
+      if (val) val.value = m.cfg.basketTpVal;
+      if (trail) trail.checked = !!m.cfg.basketTrail;
+      syncLbl();
+
+      const onChange = () => {
+        m.cfg.enabled = !!tog?.checked;
+        m.cfg.maxLayers = Math.max(1, Math.min(5, Number(maxL?.value) || 3));
+        m.cfg.pyramidMult = Math.max(1.0, Number(mult?.value) || 1.5);
+        m.cfg.stepAtrMult = Math.max(0.5, Number(step?.value) || 1.0);
+        m.cfg.maxSpread = Math.max(0.1, Number(spr?.value) || 0.8);
+        m.cfg.basketTpMode = mode?.value || 'R_MULT';
+        m.cfg.basketTpVal = Math.max(0.5, Number(val?.value) || 3.0);
+        m.cfg.basketTrail = !!trail?.checked;
+        m.save();
+        syncLbl();
+        m.renderWidget();
+        if (typeof drawAutoSmcChart === 'function') drawAutoSmcChart();
+      };
+      [tog, maxL, mult, step, spr, mode, val, trail].forEach(el => {
+        el?.addEventListener('change', onChange);
+        el?.addEventListener('input', onChange);
+      });
+      document.getElementById('pyrSyncBtn')?.addEventListener('click', async () => {
+        const sym = document.getElementById('autoSymbolSel')?.value || 'XAUUSD';
+        const pos = await m.syncLivePositions(sym);
+        toast(`Synced ${pos.length} open ${sym} layer(s) from MT5`, pos.length ? 'emerald' : 'violet');
+        if (typeof drawAutoSmcChart === 'function') drawAutoSmcChart();
+      });
+      document.getElementById('pyrCloseAllBtn')?.addEventListener('click', () => m.closeAllBasket('MANUAL_CLOSE_ALL'));
+      m.renderWidget();
+    }
+    bindPyramidControls();
+
+    // Auto-check pyramid state machine every 5s when MetaApi is connected & enabled
+    setInterval(() => {
+      const m = window.pyramidManager;
+      if (!m || !m.cfg.enabled || !state.mt5.connected || m.activeBasket.length === 0) return;
+      const sym = m.basketPair || 'XAUUSD';
+      const p = PAIRS[sym] || {};
+      const c = state.candleCache?.[`${sym}_15m`] || [];
+      let swingLow = 0, swingHigh = 0, atr = 0;
+      if (c.length >= 10) {
+        const tail = c.slice(-10);
+        swingLow = Math.min(...tail.map(x => x.low));
+        swingHigh = Math.max(...tail.map(x => x.high));
+        atr = tail.reduce((s, x) => s + (x.high - x.low), 0) / tail.length;
+      }
+      m.onTick({
+        pair: sym,
+        bid: Number(p.bid) || Number(p.price) || 0,
+        ask: Number(p.ask) || Number(p.price) || 0,
+        balance: Number(state.mt5.balance) || 0,
+        atr,
+        swingLow,
+        swingHigh,
+        continuationOk: true
+      }).catch(() => {});
+    }, 5000);
+
   </script>
 </body>
 </html>
