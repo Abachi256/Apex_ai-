@@ -2641,6 +2641,15 @@
       return m ? Number(m[0]) : null;
     }
 
+    function parseEntryTargetJs(val) {
+      const s = String(val || '').replace(/,/g, '');
+      const nums = (s.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter(n => Number.isFinite(n) && n > 0);
+      if (!nums.length) return null;
+      if (nums.length === 1) return nums[0];
+      // For an entry range (e.g. "3670.00 - 3678.50"), use the exact midpoint
+      return (nums[0] + nums[1]) / 2;
+    }
+
     async function resolveMetaSymbol(pair) {
       const clean = String(pair || 'BTCUSD').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
       if (!window._metaSymbolsCache && state.mt5.metaToken && state.mt5.metaAccountId) {
@@ -2653,13 +2662,32 @@
       }
       const list = Array.isArray(window._metaSymbolsCache) ? window._metaSymbolsCache : [];
       if (!list.length) return clean;
-      const exact = list.find(s => s.toUpperCase() === clean);
-      if (exact) return exact;
-      const pref = list.find(s => s.toUpperCase().startsWith(clean));
-      if (pref) return pref;
+      const upList = list.map(s => ({ raw: s, up: String(s).toUpperCase() }));
+      const exact = upList.find(x => x.up === clean);
+      if (exact) return exact.raw;
+      // Exclude synthetic/24-7/weekend symbols (e.g. XAUUSD247m) and USDT/USDC variants when asking for USD (e.g. BTCUSDTm)
+      const candidates = upList.filter(x => x.up.startsWith(clean));
+      let cleanList = (candidates.length ? candidates : upList).filter(x => !/247|24\/7|WEEKEND|WKD|TEST|OLD/.test(x.up) || /247|WEEKEND/.test(clean));
+      if (clean.endsWith('USD') && !clean.endsWith('USDT') && !clean.endsWith('USDC')) {
+        const noStable = cleanList.filter(x => !x.up.startsWith(clean + 'T') && !/USDT|USDC|BUSD/.test(x.up));
+        if (noStable.length) cleanList = noStable;
+      }
+      const pool = cleanList.length ? cleanList : (candidates.length ? candidates : upList);
+      // Prefer standard broker suffixes (e.g. XAUUSDm, XAUUSDc, XAUUSDpro, XAUUSD.a)
+      const preferredSuffixes = ['M', 'C', 'Z', 'PRO', 'RAW', 'ECN', 'STD', 'MICRO', 'ZERO'];
+      for (const suf of preferredSuffixes) {
+        const hit = pool.find(x => x.up === clean + suf || x.up === clean + '.' + suf || x.up === clean + '_' + suf || x.up === clean + '#' + suf);
+        if (hit) return hit.raw;
+      }
+      // Next match clean letter-only suffixes (rejects digit tags like 247m)
+      const letterOnly = new RegExp('^' + clean + '[._#-]?[A-Z]{0,2}$');
+      const alphaHit = pool.find(x => letterOnly.test(x.up));
+      if (alphaHit) return alphaHit.raw;
+      const pref = pool.find(x => x.up.startsWith(clean));
+      if (pref) return pref.raw;
       if (clean === 'BTCUSD') {
-        const btc = list.find(s => s.toUpperCase().includes('BTC') && s.toUpperCase().includes('USD'));
-        if (btc) return btc;
+        const btc = pool.find(x => x.up.includes('BTC') && x.up.includes('USD') && !x.up.includes('247'));
+        if (btc) return btc.raw;
       }
       return clean;
     }
@@ -2790,7 +2818,7 @@
 
           const slNumRaw = parseFirstNumJs(sl);
           const tpNumRaw = parseFirstNumJs(tp);
-          const entryNumRaw = parseFirstNumJs(entry);
+          const entryNumRaw = parseEntryTargetJs(entry);
           if ((ot.includes('LIMIT') || ot.includes('STOP')) && !(entryNumRaw > 0)) {
             throw new Error('Entry price is 0.00 — wait for live price or tap Scan first');
           }
@@ -2808,11 +2836,17 @@
           const roundD = v => Number(Number(v).toFixed(digits));
           let finalAction = actionType;
           let entryNum = entryNumRaw > 0 ? roundD(entryNumRaw) : 0;
+          // Never silently convert a pending LIMIT/STOP order into a MARKET order at a different price
           if (ask > 0 && bid > 0 && entryNum > 0) {
-            if (actionType === 'ORDER_TYPE_BUY_LIMIT' && entryNum >= ask) finalAction = 'ORDER_TYPE_BUY';
-            else if (actionType === 'ORDER_TYPE_SELL_LIMIT' && entryNum <= bid) finalAction = 'ORDER_TYPE_SELL';
-            else if (actionType === 'ORDER_TYPE_BUY_STOP' && entryNum <= ask) finalAction = 'ORDER_TYPE_BUY';
-            else if (actionType === 'ORDER_TYPE_SELL_STOP' && entryNum >= bid) finalAction = 'ORDER_TYPE_SELL';
+            if (actionType === 'ORDER_TYPE_BUY_LIMIT' && entryNum >= ask) {
+              throw new Error(`BUY LIMIT ${entryNum} is already above live ask ${ask} on ${sym}. Wait for pullback or use Market BUY.`);
+            } else if (actionType === 'ORDER_TYPE_SELL_LIMIT' && entryNum <= bid) {
+              throw new Error(`SELL LIMIT ${entryNum} is already below live bid ${bid} on ${sym}. Wait for pullback or use Market SELL.`);
+            } else if (actionType === 'ORDER_TYPE_BUY_STOP' && entryNum <= ask) {
+              throw new Error(`BUY STOP ${entryNum} is already below live ask ${ask} on ${sym}. Use Market BUY instead.`);
+            } else if (actionType === 'ORDER_TYPE_SELL_STOP' && entryNum >= bid) {
+              throw new Error(`SELL STOP ${entryNum} is already above live bid ${bid} on ${sym}. Use Market SELL instead.`);
+            }
           }
           const payload = {
             actionType: finalAction,
@@ -2838,7 +2872,7 @@
             }
             tickets.push(d.orderId || d.positionId || 'OK');
           }
-          toast(`Executed ${nCount}x ${sym} ${orderType} (${lots} lots) (#${tickets.join(', #')}) via MetaApi`, 'emerald');
+          toast(`Placed ${nCount}x ${sym} ${orderType}${payload.openPrice ? ' @ ' + payload.openPrice : ''} (${lots} lots) (#${tickets.join(', #')}) via MetaApi`, 'emerald');
           refreshMt5Balance(false);
           return { ok: true, data: { symbol: sym, tickets } };
         } catch (err) {
@@ -4197,11 +4231,15 @@
       const lots = document.getElementById('sotdLotInp').value || '0.01';
       const cnt = Number(document.getElementById('sotdTradesInp').value) || 1;
       const minE = document.getElementById('sotdMinEntry').textContent;
+      const maxE = document.getElementById('sotdMaxEntry')?.textContent || minE;
+      const minNum = parseFirstNumJs(minE);
+      const maxNum = parseFirstNumJs(maxE);
+      const targetEntry = (minNum > 0 && maxNum > 0) ? ((minNum + maxNum) / 2).toString() : minE;
       const sl = document.getElementById('sotdSL')?.textContent || '—';
       const tp = document.getElementById('sotdTP')?.textContent || '—';
       const sotdDir = document.getElementById('sotdPair')?.dataset.dir || 'BUY';
       const sotdType = `${sotdDir} LIMIT`;
-      const res = await sendMt5Order({ pair: sym, orderType: sotdType, entry: minE, sl, tp, lots, count: cnt });
+      const res = await sendMt5Order({ pair: sym, orderType: sotdType, entry: targetEntry, sl, tp, lots, count: cnt });
       if (res.ok) {
         const tix = (res.data?.tickets || []).join(', ');
         document.getElementById('sotdLastRun').innerHTML = `<span class="text-emerald-400 font-semibold">Filled in MT5 — ${cnt}x ${sotdType} (${lots} lots) on ${escapeHtml(res.data?.symbol || sym)} #${escapeHtml(tix)}</span>`;
