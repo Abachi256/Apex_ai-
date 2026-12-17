@@ -2620,6 +2620,11 @@
       return `https://mt-client-api-v1.${region}.agiliumtrade.ai`;
     }
 
+    function metaApiMarketDataBase(region) {
+      if (!region || region === 'default') return 'https://mt-market-data-client-api-v1.agiliumtrade.agiliumtrade.ai';
+      return `https://mt-market-data-client-api-v1.${region}.agiliumtrade.ai`;
+    }
+
     window.setMt5Mode = function(mode) {
       const m = mode === 'metaapi' ? 'metaapi' : 'bridge';
       state.mt5.mode = m;
@@ -4306,7 +4311,7 @@
         } else if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId) {
           const mTf = tfSel === '60' ? '1h' : (tfSel === '240' ? '4h' : (tfSel === '5' ? '5m' : '15m'));
           const sym = await resolveMetaSymbol(pair);
-          const url = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/${mTf}/candles?limit=60`;
+          const url = `${metaApiMarketDataBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/${mTf}/candles?limit=60`;
           const r = await fetch(url, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } }).catch(() => null);
           if (r && r.ok) {
             const arr = await r.json().catch(() => []);
@@ -4608,7 +4613,7 @@
 
       // Score XAUUSD, EURUSD, USDJPY directly from live MetaApi broker candles (NO hardcoded directions!)
       if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId && !isWeekend()) {
-        const acctBase = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols`;
+        const acctBase = `${metaApiMarketDataBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols`;
         const hdr = { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } };
         const normM = arr => Array.isArray(arr) ? arr.map(c => ({ o: +c.open, h: +c.high, l: +c.low, c: +c.close })) : [];
         await Promise.all(metaMap.map(async pair => {
@@ -4709,9 +4714,10 @@
       const pulseLot = Math.max(0.01, Number(document.getElementById('pulseLotInp')?.value) || 0.01);
       feed.innerHTML = items.map(s => {
         const isBuy = s.dir === 'BUY';
-        const slDist = Math.abs(s.entry - s.sl).toFixed(s.dec);
-        const slUsd = calcDollarDelta(s.pair, s.entry, s.sl, pulseLot);
-        const tpUsd = calcDollarDelta(s.pair, s.entry, s.tp, pulseLot);
+        const isWait = s.dir === 'WAIT' || !(s.sl > 0) || !(s.tp > 0);
+        const slDist = isWait ? '—' : '$' + Math.abs(s.entry - s.sl).toFixed(s.dec);
+        const slUsd = isWait ? 0 : calcDollarDelta(s.pair, s.entry, s.sl, pulseLot);
+        const tpUsd = isWait ? 0 : calcDollarDelta(s.pair, s.entry, s.tp, pulseLot);
         return `
         <div class="px-inner p-3.5 space-y-2.5 border border-white/10">
           <div class="flex items-center justify-between gap-2">
@@ -4732,28 +4738,28 @@
               <div class="text-[9px] text-slate-400">ENTRY (TAP COPY)</div>
               <div class="font-bold text-white mt-0.5">${s.entry.toFixed(s.dec)}</div>
             </button>
-            <button type="button" onclick="copyTextVal('${s.sl.toFixed(s.dec)}','${s.pair} SL')" class="bg-[#09090d] rounded-lg p-2 text-left hover:border hover:border-rose-500/40">
+            <button type="button" ${isWait ? 'disabled' : `onclick="copyTextVal('${s.sl.toFixed(s.dec)}','${s.pair} SL')"`} class="bg-[#09090d] rounded-lg p-2 text-left ${isWait ? 'opacity-60' : 'hover:border hover:border-rose-500/40'}">
               <div class="text-[9px] text-rose-300">STOP LOSS</div>
-              <div class="font-bold text-rose-400 mt-0.5">${s.sl.toFixed(s.dec)} <span class="text-[10px] text-rose-300">(-$${slUsd.toFixed(2)})</span></div>
+              <div class="font-bold text-rose-400 mt-0.5">${isWait ? '—' : `${s.sl.toFixed(s.dec)} <span class="text-[10px] text-rose-300">(-$${slUsd.toFixed(2)})</span>`}</div>
             </button>
-            <button type="button" onclick="copyTextVal('${s.tp.toFixed(s.dec)}','${s.pair} TP')" class="bg-[#09090d] rounded-lg p-2 text-left hover:border hover:border-emerald-500/40">
+            <button type="button" ${isWait ? 'disabled' : `onclick="copyTextVal('${s.tp.toFixed(s.dec)}','${s.pair} TP')"`} class="bg-[#09090d] rounded-lg p-2 text-left ${isWait ? 'opacity-60' : 'hover:border hover:border-emerald-500/40'}">
               <div class="text-[9px] text-emerald-300">TAKE PROFIT</div>
-              <div class="font-bold text-emerald-400 mt-0.5">${s.tp.toFixed(s.dec)} <span class="text-[10px] text-emerald-300">(+$${tpUsd.toFixed(2)})</span></div>
+              <div class="font-bold text-emerald-400 mt-0.5">${isWait ? '—' : `${s.tp.toFixed(s.dec)} <span class="text-[10px] text-emerald-300">(+$${tpUsd.toFixed(2)})</span>`}</div>
             </button>
           </div>
 
           <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 font-mono-num">
             <span>RR ${s.rr}</span>
-            <span>SL Move: $${slDist}</span>
+            <span>SL Move: ${slDist}</span>
           </div>
           <p class="text-[11px] text-slate-300 leading-relaxed">${s.note}</p>
 
           <div class="flex gap-2">
-            <button type="button" onclick="execPulseSignal('${s.pair}','${s.dir}','${s.entry.toFixed(s.dec)}','${s.sl.toFixed(s.dec)}','${s.tp.toFixed(s.dec)}',1)" class="flex-1 py-2 rounded-xl px-btn-primary text-white text-xs font-bold flex items-center justify-center gap-1.5">
+            <button type="button" ${isWait ? 'disabled' : `onclick="execPulseSignal('${s.pair}','${s.dir}','${s.entry.toFixed(s.dec)}','${s.sl.toFixed(s.dec)}','${s.tp.toFixed(s.dec)}',1)"`} class="flex-1 py-2 rounded-xl px-btn-primary text-white text-xs font-bold flex items-center justify-center gap-1.5 ${isWait ? 'opacity-40 cursor-not-allowed' : ''}">
               <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-              <span>Execute on MT5</span>
+              <span>${isWait ? 'Waiting for Candles' : 'Execute on MT5'}</span>
             </button>
-            <button type="button" onclick="execPulseSignal('${s.pair}','${s.dir}','${s.entry.toFixed(s.dec)}','${s.sl.toFixed(s.dec)}','${s.tp.toFixed(s.dec)}',5)" class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold">
+            <button type="button" ${isWait ? 'disabled' : `onclick="execPulseSignal('${s.pair}','${s.dir}','${s.entry.toFixed(s.dec)}','${s.sl.toFixed(s.dec)}','${s.tp.toFixed(s.dec)}',5)"`} class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold ${isWait ? 'opacity-40 cursor-not-allowed' : ''}">
               5x Stack
             </button>
           </div>
