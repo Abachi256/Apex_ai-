@@ -807,7 +807,7 @@
             </div>
           </div>
           <div id="pyrMonLineInfo" class="text-[10px] text-emerald-300/90 font-mono-num pt-1 border-t border-white/5">
-            BASKET TP Line: Waiting for live position / preview on chart
+            Step 1: Open Trade 1 → Step 2: Tap Sync MT5 Basket (never adds to losing trades)
           </div>
           <div id="pyrEventLog" class="text-[10px] text-slate-400 font-mono-num max-h-16 overflow-y-auto space-y-0.5"></div>
         </div>
@@ -1965,6 +1965,11 @@
     function calcDollarDelta(pair, entry, level, lots) {
       const diff = Math.abs(Number(level) - Number(entry));
       const l = Math.max(0.01, Number(lots) || 0.01);
+      const cached = window._metaContractSizes?.[pair];
+      if (cached && cached > 0) {
+        if (pair.includes('JPY')) return diff * (cached / Math.max(1, Number(entry) || 150)) * l;
+        return diff * cached * l;
+      }
       if (pair.includes('BTC')) return diff * 1 * l;
       if (pair.includes('ETH')) return diff * 10 * l;
       if (pair.includes('XAU')) return diff * 100 * l;
@@ -1991,23 +1996,40 @@
         if (metaEl) metaEl.textContent = state.mt5.connected ? 'Waiting for live XAUUSD quote from MetaApi...' : 'Connect MetaApi Cloud in Settings for live XAUUSD Signal of the Day.';
         return;
       }
+      const swX = state.pulseSwingMetrics?.XAUUSD;
+      const hasH4 = Boolean(swX && swX.live) || (m && m.h4Aligned !== null && m.h4Aligned !== undefined);
+      const h4Ok = m && m.h4Aligned !== null && m.h4Aligned !== undefined ? m.h4Aligned : (swX && m ? swX.dir === m.dir : null);
+      const h1Ok = m ? m.h1Aligned !== false : false;
+      const mtfAligned = Boolean(m && m.live && h1Ok && h4Ok === true);
+
       const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
-      const rawAtr = (m && m.sl > 0 && m.entry > 0) ? Math.abs(m.sl - m.entry) / 1.4 : px * 0.0022;
+      const rawAtr = (m && m.sl > 0 && m.entry > 0) ? Math.abs(m.sl - m.entry) / 1.35 : px * 0.0022;
       const atr = (rawAtr > 0 && rawAtr <= px * 0.015) ? rawAtr : px * 0.0022;
       const minE = isBuy ? (px - atr * 0.45) : (px + atr * 0.15);
       const maxE = isBuy ? (px - atr * 0.15) : (px + atr * 0.45);
-      const sl = isBuy ? (px - atr * 1.4) : (px + atr * 1.4);
-      const tp1 = isBuy ? (px + atr * 2.8) : (px - atr * 2.8);
-      const tp2 = isBuy ? (px + atr * 4.2) : (px - atr * 4.2);
+      const sl = m?.sl > 0 ? m.sl : (isBuy ? (px - atr * 1.35) : (px + atr * 1.35));
+      const tp1 = m?.tp > 0 ? m.tp : (isBuy ? (px + atr * 1.8) : (px - atr * 1.8));
+      const tp2 = m?.tp2 > 0 ? m.tp2 : (isBuy ? (px + atr * 3.0) : (px - atr * 3.0));
 
       elPair.dataset.dir = isBuy ? 'BUY' : 'SELL';
 
       const dirBadge = document.getElementById('sotdDirBadge');
       if (dirBadge) {
-        dirBadge.className = isBuy
-          ? 'px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1'
-          : 'px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-1';
-        dirBadge.innerHTML = `<i data-lucide="${isBuy ? 'trending-up' : 'trending-down'}" class="w-3.5 h-3.5"></i><span>${isBuy ? 'BUY' : 'SELL'}</span>`;
+        if (!mtfAligned) {
+          dirBadge.className = 'px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1';
+          dirBadge.innerHTML = `<i data-lucide="clock" class="w-3.5 h-3.5"></i><span>WAIT</span>`;
+        } else {
+          dirBadge.className = isBuy
+            ? 'px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1'
+            : 'px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold flex items-center gap-1';
+          dirBadge.innerHTML = `<i data-lucide="${isBuy ? 'trending-up' : 'trending-down'}" class="w-3.5 h-3.5"></i><span>${isBuy ? 'BUY' : 'SELL'}</span>`;
+        }
+      }
+      const sotdAnaEl = document.getElementById('sotdAnalysisText');
+      if (sotdAnaEl && m && m.live) {
+        sotdAnaEl.textContent = mtfAligned
+          ? `H4 + H1 + M15 aligned ${isBuy ? 'BULLISH' : 'BEARISH'} (Confluence Score ${m.conf}/100, NOT a guaranteed win rate). Safe TP1 sits just before opposing swing liquidity (${tp1.toFixed(dec)}). Move SL to Break-Even once TP1 or +1.0R hits.`
+          : `WAIT — Timeframes disagree (H4 ${h4Ok === false ? 'conflicts' : (hasH4 ? 'aligned' : 'loading')} • H1 ${h1Ok ? 'aligned' : 'conflicts'}). Do not force an entry until H4, H1, and M15 point the same way.`;
       }
 
       const confBadge = document.getElementById('sotdConfBadge');
@@ -2575,7 +2597,8 @@
         const eqTxt = state.mt5.equity != null ? ` · Equity $${Number(state.mt5.equity).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
         body.innerHTML = `
           <div class="text-xs text-slate-400">Account #${state.mt5.login} (${state.mt5.server})</div>
-          <div class="text-2xl font-bold text-emerald-400 font-mono-num">$${Number(state.mt5.balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          <div class="text-2xl font-bold ${state.mt5.staleBalance ? 'text-amber-300' : 'text-emerald-400'} font-mono-num">$${Number(state.mt5.balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+          ${state.mt5.staleBalance ? `<div class="text-[10px] text-amber-300 bg-amber-500/15 border border-amber-500/30 rounded-lg px-2 py-1 mt-1">CACHED BALANCE · Broker disconnected on MetaApi Cloud. Check app.metaapi.cloud region (${escapeHtml(state.mt5.metaRegion || 'london')}) &amp; deployment status.</div>` : ''}
           <div class="flex items-center justify-center gap-2 mt-1">
             ${eqTxt ? `<span class="text-[11px] text-slate-400 font-mono-num">${eqTxt.slice(3)}</span>` : ''}
             <button type="button" onclick="refreshMt5Balance(true)" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-slate-200 font-medium">Refresh Balance</button>
@@ -2843,6 +2866,14 @@
       await Promise.all(syms.map(async pair => {
         try {
           const sym = await resolveMetaSymbol(pair);
+          if (!window._metaContractSizes) window._metaContractSizes = {};
+          if (!window._metaContractSizes[pair]) {
+            fetch(`${base}/symbols/${encodeURIComponent(sym)}/specification`, {
+              headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken }
+            }).then(sr => sr.ok ? sr.json() : null).then(sp => {
+              if (sp && Number(sp.contractSize) > 0) window._metaContractSizes[pair] = Number(sp.contractSize);
+            }).catch(() => {});
+          }
           const r = await fetch(`${base}/symbols/${encodeURIComponent(sym)}/current-price`, {
             headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken }
           });
@@ -2896,6 +2927,8 @@
           if (!r.ok || d.balance === undefined) throw new Error(d.message || `MetaApi error (${r.status})`);
           state.mt5.balance = d.balance;
           state.mt5.equity = d.equity ?? null;
+          state.mt5.staleBalance = false;
+          state.mt5.lastError = '';
           state.mt5.login = d.login ? String(d.login) : state.mt5.login;
           state.mt5.server = d.server || state.mt5.server || 'MetaApi Cloud';
           try { localStorage.setItem('apex_px_mt5', JSON.stringify(safeMt5(state.mt5))); } catch (e) {}
@@ -2904,7 +2937,10 @@
           if (showToast) toast(`Live MetaApi balance: $${Number(state.mt5.balance).toFixed(2)}`, 'emerald');
           return true;
         } catch (err) {
-          if (showToast) toast(`Balance refresh failed: ${err.message}`, 'rose');
+          state.mt5.staleBalance = true;
+          state.mt5.lastError = err.message;
+          syncMt5UI();
+          if (showToast) toast(`Balance refresh failed (showing last cached balance): ${err.message}`, 'rose');
           return false;
         }
       }
@@ -3354,21 +3390,45 @@
       document.getElementById(rmId)?.classList.add('hidden');
     }
 
+    function compressChartImageForMobile(file, cb) {
+      const r = new FileReader();
+      r.onload = ev => {
+        const dataUrl = ev.target.result;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const maxW = 1280;
+            const scale = img.width > maxW ? (maxW / img.width) : 1;
+            const cw = Math.max(1, Math.round(img.width * scale));
+            const ch = Math.max(1, Math.round(img.height * scale));
+            const c = document.createElement('canvas');
+            c.width = cw; c.height = ch;
+            c.getContext('2d').drawImage(img, 0, 0, cw, ch);
+            const compressed = c.toDataURL('image/jpeg', 0.82);
+            cb({ dataUrl: compressed, mime: 'image/jpeg', b64: compressed.split(',')[1] });
+          } catch (e) {
+            cb({ dataUrl, mime: file.type || 'image/png', b64: dataUrl.split(',')[1] });
+          }
+        };
+        img.onerror = () => cb({ dataUrl, mime: file.type || 'image/png', b64: dataUrl.split(',')[1] });
+        img.src = dataUrl;
+      };
+      r.readAsDataURL(file);
+    }
+
     function bindTfSlot(slotKey, inpId, imgId, phId, rmId) {
       document.getElementById(inpId).addEventListener('change', e => {
         const f = e.target.files?.[0];
         if (!f) return;
         if (f.size > 20 * 1024 * 1024) { toast('File exceeds 20MB limit', 'rose'); return; }
-        const r = new FileReader();
-        r.onload = ev => {
-          state.mtfSlots[slotKey] = { mime: f.type || 'image/png', b64: ev.target.result.split(',')[1] };
+        compressChartImageForMobile(f, res => {
+          state.mtfSlots[slotKey] = { mime: res.mime, b64: res.b64 };
           const img = document.getElementById(imgId);
-          img.src = ev.target.result;
+          img.src = res.dataUrl;
           img.classList.remove('hidden');
           document.getElementById(phId).classList.add('hidden');
           document.getElementById(rmId)?.classList.remove('hidden');
-        };
-        r.readAsDataURL(f);
+        });
       });
       document.getElementById(rmId)?.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -3392,16 +3452,14 @@
       const f = e.target.files?.[0];
       if (!f) return;
       if (f.size > 20 * 1024 * 1024) { toast('File exceeds 20MB limit', 'rose'); return; }
-      state.uploadMime = f.type || 'image/png';
-      const r = new FileReader();
-      r.onload = ev => {
-        state.uploadB64 = ev.target.result.split(',')[1];
-        state.uploadDataUrl = ev.target.result;
-        document.getElementById('uploadPreviewImg').src = ev.target.result;
+      compressChartImageForMobile(f, res => {
+        state.uploadMime = res.mime;
+        state.uploadB64 = res.b64;
+        state.uploadDataUrl = res.dataUrl;
+        document.getElementById('uploadPreviewImg').src = res.dataUrl;
         document.getElementById('uploadPreviewBox').classList.remove('hidden');
         document.getElementById('singleDropZone')?.classList.add('hidden');
-      };
-      r.readAsDataURL(f);
+      });
     });
     document.getElementById('clearSingleImgBtn')?.addEventListener('click', () => {
       state.uploadB64 = null;
@@ -4658,7 +4716,7 @@
       return denom > 0 ? (Math.abs(pdi - mdi) / denom) * 100 : 15;
     }
 
-    function scoreCandlesMtf(kl15, kl1h, pxFallback) {
+    function scoreCandlesMtf(kl15, kl1h, pxFallback, kl4h = null, pairName = '') {
       if (!Array.isArray(kl15) || kl15.length < 30) return null;
       const closes = kl15.map(c => c.c);
       const highs = kl15.map(c => c.h);
@@ -4672,55 +4730,98 @@
       const isBuy = ema20 >= ema50;
 
       let h1Aligned = true;
+      let h1Bull = isBuy;
       if (Array.isArray(kl1h) && kl1h.length >= 25) {
         const c1h = kl1h.map(c => c.c);
-        const h1Bull = computeEma(c1h, 20) >= computeEma(c1h, Math.min(50, c1h.length));
+        h1Bull = computeEma(c1h, 20) >= computeEma(c1h, Math.min(50, c1h.length));
         h1Aligned = (h1Bull === isBuy);
+      }
+
+      let h4Aligned = null;
+      let h4Bull = isBuy;
+      if (Array.isArray(kl4h) && kl4h.length >= 20) {
+        const c4h = kl4h.map(c => c.c);
+        h4Bull = computeEma(c4h, 20) >= computeEma(c4h, Math.min(50, c4h.length));
+        h4Aligned = (h4Bull === isBuy);
       }
 
       let atrSum = 0;
       for (let i = Math.max(1, kl15.length - 14); i < kl15.length; i++) {
         atrSum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
       }
-      const atr = Math.min(Math.max(atrSum / 14, px * 0.0008), px * 0.008);
+      const isEth = String(pairName).includes('ETH');
+      const minAtrPct = isEth ? 0.0025 : 0.0008;
+      const maxAtrPct = isEth ? 0.018 : 0.008;
+      const atr = Math.min(Math.max(atrSum / 14, px * minAtrPct), px * maxAtrPct);
 
-      let score = 20;
-      score += h1Aligned ? 24 : -14;
-      score += adx >= 22 ? 18 : (adx < 16 ? -12 : 8);
+      // Structure-Aware SL & Realistic TP1 (bank BEFORE nearest opposing swing high/low!)
+      const lookback = kl15.slice(-36, -1);
+      const recentSwingHigh = Math.max(...lookback.map(c => c.h));
+      const recentSwingLow = Math.min(...lookback.map(c => c.l));
+      const slDist = atr * 1.35;
+      const sl = isBuy ? px - slDist : px + slDist;
 
-      let rsiPts = 8, rsiTag = `RSI ${rsi.toFixed(0)}`;
-      if (isBuy && rsi >= 44 && rsi <= 65) { rsiPts = 18; rsiTag += ' ✓'; }
-      else if (!isBuy && rsi >= 35 && rsi <= 56) { rsiPts = 18; rsiTag += ' ✓'; }
+      // Safe TP1: aim right before nearest opposing swing liquidity, clamped between 1.1R and 1.65R so trades don't reverse mid-way!
+      const rawSwingDist = isBuy ? (recentSwingHigh - px) : (px - recentSwingLow);
+      const buffer = atr * 0.15;
+      let tp1Dist = Math.max(slDist * 1.1, slDist * 1.5);
+      if (rawSwingDist > slDist * 0.95) {
+        tp1Dist = Math.min(Math.max(rawSwingDist - buffer, slDist * 1.05), slDist * 1.65);
+      }
+      const tp1 = isBuy ? px + tp1Dist : px - tp1Dist;
+      const tp2 = isBuy ? px + slDist * 2.4 : px - slDist * 2.4;
+
+      // Honest, calibrated Confluence Score (NOT a fake win-rate probability!)
+      let score = 15;
+      score += h1Aligned ? 20 : -15;
+      if (h4Aligned === true) score += 16;
+      else if (h4Aligned === false) score -= 18;
+      score += adx >= 22 ? 15 : (adx < 16 ? -10 : 7);
+
+      let rsiPts = 6, rsiTag = `RSI ${rsi.toFixed(0)}`;
+      if (isBuy && rsi >= 44 && rsi <= 65) { rsiPts = 14; rsiTag += ' ✓'; }
+      else if (!isBuy && rsi >= 35 && rsi <= 56) { rsiPts = 14; rsiTag += ' ✓'; }
       else if ((isBuy && rsi > 72) || (!isBuy && rsi < 28)) { rsiPts = -12; rsiTag += ' (Ext)'; }
 
       const pullbackDist = Math.abs(px - ema20) / px;
-      const structOk = pullbackDist <= 0.0045 && (isBuy ? px >= ema20 * 0.996 : px <= ema20 * 1.004);
-      const structPts = structOk ? 14 : 4;
+      const structOk = pullbackDist <= 0.0055 && (isBuy ? px >= ema20 * 0.995 : px <= ema20 * 1.005);
+      const structPts = structOk ? 10 : 2;
 
       const bodyRatio = (prev.h - prev.l) > 0 ? Math.abs(prev.c - prev.o) / (prev.h - prev.l) : 0.3;
       const candleAligned = isBuy ? (prev.c > prev.o) : (prev.c < prev.o);
-      const momPts = (candleAligned && bodyRatio >= 0.45) ? 12 : (candleAligned ? 7 : 2);
+      const momPts = (candleAligned && bodyRatio >= 0.45) ? 8 : (candleAligned ? 4 : 0);
 
-      score = Math.min(94, Math.max(32, Math.round(score + rsiPts + structPts + momPts)));
-      const grade = score >= 80 ? 'A+ SNIPER' : (score >= 68 ? 'VALID SETUP' : 'WAIT · CHOPPY');
+      // Cap strictly at 85 without H4 confirmation, 90 max with full H4+H1+M15 agreement
+      const maxCap = h4Aligned === true ? 90 : 85;
+      score = Math.min(maxCap, Math.max(25, Math.round(score + rsiPts + structPts + momPts)));
+      const grade = (h4Aligned !== false && h1Aligned && score >= 74) ? 'A+ ALIGNED' : (h1Aligned && score >= 62 ? 'VALID SETUP' : 'WAIT · CONFLICT');
+      const rr1 = (tp1Dist / slDist).toFixed(2);
       return {
         dir: isBuy ? 'BUY' : 'SELL',
         conf: score,
         grade,
         adx: Math.round(adx),
         entry: px,
-        sl: isBuy ? px - atr * 1.4 : px + atr * 1.4,
-        tp: isBuy ? px + atr * 2.8 : px - atr * 2.8,
+        sl,
+        tp: tp1,
+        tp2,
+        rr1,
+        h1Aligned,
+        h4Aligned,
+        h4Bull,
+        h1Bull,
+        m15Bull: isBuy,
+        swingHigh: recentSwingHigh,
+        swingLow: recentSwingLow,
         factors: [
-          h1Aligned ? 'H1+M15 ✓' : 'H1 Conflict',
+          h4Aligned === null ? (h1Aligned ? 'H1+M15 ✓' : 'H1 Conflict') : (h4Aligned && h1Aligned ? 'H4+H1+M15 ✓' : 'HTF Conflict'),
           `ADX ${adx.toFixed(0)}${adx >= 22 ? ' ✓' : ''}`,
           rsiTag,
-          structOk ? 'Value Zone ✓' : 'Extended'
+          `TP1 ${rr1}R (Pre-Swing)`
         ],
         live: true
       };
     }
-
     async function fetchPulseM15Metrics() {
       const cryptoMap = [
         { pair: 'BTCUSD', sym: 'BTCUSDT' },
@@ -4740,13 +4841,14 @@
           const normB = arr => Array.isArray(arr) ? arr.map(c => ({ o: +c[1], h: +c[2], l: +c[3], c: +c[4] })) : [];
           const kl15 = normB(await r15.json());
           const kl1h = r1h && r1h.ok ? normB(await r1h.json()) : [];
-          const scored = scoreCandlesMtf(kl15, kl1h, 0);
-          if (scored) state.pulseLiveMetrics[item.pair] = scored;
+          let kl4h = null;
           if (r4h && r4h.ok) {
-            const kl4h = normB(await r4h.json());
-            const sw = scoreCandlesMtf(kl4h, kl4h, 0);
+            kl4h = normB(await r4h.json());
+            const sw = scoreCandlesMtf(kl4h, kl4h, 0, kl4h, item.pair);
             if (sw) state.pulseSwingMetrics[item.pair] = sw;
           }
+          const scored = scoreCandlesMtf(kl15, kl1h, 0, kl4h, item.pair);
+          if (scored) state.pulseLiveMetrics[item.pair] = scored;
         } catch (e) {}
       }));
 
@@ -4767,15 +4869,16 @@
             const kl15 = normM(await r15.json());
             const kl1h = r1h && r1h.ok ? normM(await r1h.json()) : [];
             const livePx = Number(PAIRS[pair]?.price) || 0;
-            const scored = scoreCandlesMtf(kl15, kl1h, livePx);
+            let kl4h = null;
+            if (r4h && r4h.ok) {
+              kl4h = normM(await r4h.json());
+              const sw = scoreCandlesMtf(kl4h, kl4h, livePx, kl4h, pair);
+              if (sw) state.pulseSwingMetrics[pair] = sw;
+            }
+            const scored = scoreCandlesMtf(kl15, kl1h, livePx, kl4h, pair);
             if (scored) {
               state.pulseLiveMetrics[pair] = scored;
               if (PAIRS[pair] && !(livePx > 0)) PAIRS[pair].price = scored.entry;
-            }
-            if (r4h && r4h.ok) {
-              const kl4h = normM(await r4h.json());
-              const sw = scoreCandlesMtf(kl4h, kl4h, livePx);
-              if (sw) state.pulseSwingMetrics[pair] = sw;
             }
           } catch (e) {}
         }));
@@ -4811,7 +4914,7 @@
           note: closed
             ? `${pair} is closed for the weekend. Wait for market open before placing orders.`
             : (hasLive
-              ? `Real H1+M15 scan (${m.factors.join(' • ')}). ${m.conf >= 68 ? 'Trade valid setups only during London/NY sessions.' : 'Choppy/conflicted — WAIT before executing.'}`
+              ? `Real H1+M15 scan (${m.factors.join(' • ')}). ${m.conf >= 68 ? 'TP1 is pre-swing so profit banks early — move SL to Break-Even once +1.0R hits. Trade London/NY sessions.' : 'Choppy/conflicted — WAIT before executing.'}`
               : `No live H1+M15 candles loaded for ${pair} yet. Connect MetaApi Cloud and tap Refresh — no blind BUY/SELL shown.`)
         };
       };
@@ -4864,7 +4967,7 @@
               <span class="text-sm font-extrabold text-white font-mono-num">${s.pair}</span>
               <span class="px-2 py-0.5 rounded text-[10px] font-bold ${isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${s.dir}</span>
               <span class="px-2 py-0.5 rounded bg-[#181822] text-slate-300 text-[10px] font-bold">${s.tf}</span>
-              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.conf >= 75 ? 'bg-emerald-500/20 text-emerald-300' : s.conf >= 60 ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">${s.conf}% Conf</span>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.conf >= 75 ? 'bg-emerald-500/20 text-emerald-300' : s.conf >= 60 ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300'}">${s.conf}/100 Score</span>
             </div>
             <span class="text-[10px] ${wknd && s.cat !== 'CRYPTO' ? 'text-amber-300' : 'text-emerald-300'} font-semibold">${s.age}</span>
           </div>
