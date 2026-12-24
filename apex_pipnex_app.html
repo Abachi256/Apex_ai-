@@ -472,7 +472,7 @@
             <option value="SMC">SMC</option>
             <option value="Break & Retest">Break &amp; Retest</option>
             <option value="Trend Following">Trend Following</option>
-            <option value="Price Action">Price Action</option>
+            <option value="Price Action">APA (Price Action)</option>
             <option value="Liquidity Sweep">Liquidity Sweep</option>
             <option value="Scalping">Scalping</option>
           </select>
@@ -2363,31 +2363,36 @@
       }
       document.getElementById('autoLivePrice').textContent = px.toFixed(dec);
 
-      // Update Setup & MT5 inputs
+      // Update Setup & MT5 inputs — REAL unified 6-strategy engine + smart AI Auto-Pick!
+      const tfForPlan = document.getElementById('autoTfSel').value || '15m';
+      const rawPlanCandles = state.candleCache?.[`${sym}_${tfForPlan}`] || [];
+      const rawH4Candles = state.candleCache?.[`${sym}_4h`] || [];
       const liveSig = state.pulseLiveMetrics?.[sym];
-      const aiRecommendedType = liveSig?.order_type || (liveSig ? (liveSig.dir === 'SELL' ? 'SELL LIMIT' : 'BUY LIMIT') : 'MARKET BUY');
-      state.aiRecommendedOrderType = aiRecommendedType;
-
-      let entry = px;
-      let otypeLabel = state.autoOrderType;
-      if (state.autoOrderType === 'LIMIT') {
-        entry = px * 0.9965; // Discount OB/FVG pullback zone below live ask
-      } else if (state.autoOrderType === 'STOP') {
-        entry = px * 1.0035; // Breakout structure level above live ask
-      } else if (state.autoOrderType === 'AI_AUTO') {
-        if (aiRecommendedType.includes('LIMIT')) {
-          entry = liveSig?.entry || (aiRecommendedType.includes('SELL') ? px * 1.0035 : px * 0.9965);
-        } else if (aiRecommendedType.includes('STOP')) {
-          entry = liveSig?.entry || (aiRecommendedType.includes('SELL') ? px * 0.9965 : px * 1.0035);
-        } else {
-          entry = px;
-        }
-        otypeLabel = aiRecommendedType;
+      const engineRes = autoStratVal === 'AI Auto-Pick'
+        ? selectAiAutoPickStrategy(rawPlanCandles, { px, liveSig, tf: tfForPlan, rawH4: rawH4Candles })
+        : evaluateStrategy(autoStratVal, rawPlanCandles, { px, liveSig, tf: tfForPlan, rawH4: rawH4Candles });
+      const activeStrat = engineRes.strategy;
+      const isSellAi = engineRes.dir === 'SELL';
+      const pAtr = engineRes.atr || (px * 0.0022);
+      let entry = engineRes.entry;
+      let sl = engineRes.sl;
+      let tp = engineRes.tp;
+      let aiRecommendedType = engineRes.orderType;
+      if (autoStratEl) {
+        const displayName = activeStrat === 'Price Action' ? 'APA' : activeStrat;
+        autoStratEl.textContent = autoStratVal === 'AI Auto-Pick' ? `AI: ${displayName}` : displayName;
+        autoStratEl.title = engineRes.reason || '';
       }
 
-      const isSellAi = state.autoOrderType === 'AI_AUTO' && aiRecommendedType.includes('SELL');
-      const sl = isSellAi ? entry * 1.0055 : entry * 0.9945;
-      const tp = isSellAi ? entry * 0.9868 : entry * 1.0132;
+      // Respect explicit order-type override buttons (MARKET / LIMIT / STOP)
+      state.aiRecommendedOrderType = aiRecommendedType;
+      let otypeLabel = state.autoOrderType === 'AI_AUTO' ? aiRecommendedType : state.autoOrderType;
+      if (state.autoOrderType === 'MARKET') {
+        entry = px;
+        const r = Math.max(pAtr * 0.9, Math.abs(entry - sl));
+        sl = isSellAi ? px + r : px - r;
+        tp = isSellAi ? px - r * 1.6 : px + r * 1.6;
+      }
       document.getElementById('aiSetupEntry').textContent = entry.toFixed(dec);
       document.getElementById('aiSetupStop').textContent = sl.toFixed(dec);
       document.getElementById('aiSetupTarget').textContent = tp.toFixed(dec);
@@ -3244,35 +3249,22 @@
       const tfNow = document.getElementById('autoTfSel')?.value || '15m';
       const pois = detectRealPois(state.candleCache?.[`${sym}_${tfNow}`] || []);
 
-      // Strategy-specific entry gate (autoStratSel is now genuinely enforced!)
-      let stratOk = true;
-      let stratReason = `${selStrat} OK`;
-      if (selStrat === 'SMC') {
-        stratOk = pois.hasValidZone && (pois.hasBos || pois.hasSweep);
-        if (!stratOk) stratReason = 'SMC needs real OB/FVG + BOS/Sweep';
-      } else if (selStrat === 'Liquidity Sweep') {
-        stratOk = pois.hasSweep;
-        if (!stratOk) stratReason = 'No liquidity sweep detected';
-      } else if (selStrat === 'Break & Retest') {
-        stratOk = pois.hasBos && pois.inExecZone;
-        if (!stratOk) stratReason = 'Needs BOS + retest inside zone';
-      } else if (selStrat === 'Trend Following') {
-        stratOk = (m.adx >= 22) && m.h1Aligned;
-        if (!stratOk) stratReason = `Needs H1 aligned & ADX ≥ 22 (now ${m.adx})`;
-      } else if (selStrat === 'Price Action') {
-        stratOk = pois.hasRejection && pois.hasStructure;
-        if (!stratOk) stratReason = 'Needs rejection wick + structure';
-      } else if (selStrat === 'Scalping') {
-        stratOk = pois.hasDisplacement || m.adx >= 18;
-        if (!stratOk) stratReason = 'Low momentum — waiting for displacement';
-      }
+      // Unified 6-strategy entry gate (exact locked-in rules enforced!)
+      const rawAutoCandles = state.candleCache?.[`${sym}_${tfNow}`] || [];
+      const rawAutoH4 = state.candleCache?.[`${sym}_4h`] || [];
+      const stratEval = selStrat === 'AI Auto-Pick'
+        ? selectAiAutoPickStrategy(rawAutoCandles, { px: Number(PAIRS[sym]?.price) || m.entry, liveSig: m, tf: tfNow, rawH4: rawAutoH4 })
+        : evaluateStrategy(selStrat, rawAutoCandles, { px: Number(PAIRS[sym]?.price) || m.entry, liveSig: m, tf: tfNow, rawH4: rawAutoH4 });
+      const stratOk = stratEval.qualified;
+      const stratReason = stratEval.reason;
+      const activeLogStrat = selStrat === 'AI Auto-Pick' ? `AI:${stratEval.strategy}` : selStrat;
 
       const qualified = m.conf >= minConf && stratOk;
       state.autoStageIdx = qualified ? 5 : (pois.inExecZone ? 3 : (pois.hasValidZone ? 2 : 1));
       if (typeof drawAutoSmcChart === 'function') drawAutoSmcChart();
       const verdict = qualified ? 'QUALIFIED' : 'WAIT';
       if (log) {
-        log.innerHTML = `<div class="${qualified ? 'text-emerald-300' : 'text-slate-400'}">[${new Date().toLocaleTimeString()}] [${selStrat}] ${sym}: ${m.dir} · ${m.conf}/100 (Need ${minConf}) · ${stratReason} → ${verdict}</div>` + log.innerHTML;
+        log.innerHTML = `<div class="${qualified ? 'text-emerald-300' : 'text-slate-400'}">[${new Date().toLocaleTimeString()}] [${activeLogStrat}] ${sym}: ${stratEval.dir} · ${m.conf}/100 (Need ${minConf}) · ${stratReason} → ${verdict}</div>` + log.innerHTML;
       }
       if (qualified && autoSessionSentCount < maxTrades && (Date.now() - autoLastOrderAt > 300000)) {
         state.autoStageIdx = 6; // EXECUTING
@@ -3282,10 +3274,10 @@
           return;
         }
         autoLastOrderAt = Date.now();
-        let chosenOrderType = `MARKET ${m.dir}`;
-        let chosenEntry = m.entry;
-        let chosenSl = m.sl;
-        let chosenTp = m.tp;
+        let chosenOrderType = stratEval.orderType || `MARKET ${stratEval.dir}`;
+        let chosenEntry = stratEval.entry;
+        let chosenSl = stratEval.sl;
+        let chosenTp = stratEval.tp;
         if (state.mt5.bridgeUrl) {
           try {
             const base = state.mt5.bridgeUrl.replace(/\/$/, '');
@@ -4897,6 +4889,377 @@
         hasStructure, hasTrendline, hasValidZone, hasRejection, inExecZone,
         inDiscount, inPremium, hasSweep, hasBos, hasDisplacement, bias, eq
       };
+    }
+
+    // ============================================================
+    // UNIFIED 6-STRATEGY ENGINE + SMART AI AUTO-PICK REGIME MODEL
+    // Rules locked in directly from user's verified strategy specs
+    // ============================================================
+    function computeStochastic(cs, kLen = 5, kSmooth = 3, dSmooth = 3) {
+      const n = cs.length;
+      if (n < kLen + kSmooth + dSmooth) return { k: null, kPrev: null, d: null, crossedAbove20: false, crossedBelow80: false, dippedLow: false, spikedHigh: false };
+      const rawK = [];
+      for (let i = kLen - 1; i < n; i++) {
+        let hi = -Infinity, lo = Infinity;
+        for (let j = i - kLen + 1; j <= i; j++) {
+          if (cs[j].h > hi) hi = cs[j].h;
+          if (cs[j].l < lo) lo = cs[j].l;
+        }
+        const denom = Math.max(1e-9, hi - lo);
+        rawK.push(((cs[i].c - lo) / denom) * 100);
+      }
+      const smaArr = (arr, len) => {
+        const out = [];
+        for (let i = len - 1; i < arr.length; i++) {
+          let s = 0;
+          for (let j = i - len + 1; j <= i; j++) s += arr[j];
+          out.push(s / len);
+        }
+        return out;
+      };
+      const kArr = smaArr(rawK, kSmooth);
+      const dArr = smaArr(kArr, dSmooth);
+      if (kArr.length < 3 || dArr.length < 2) return { k: null, kPrev: null, d: null, crossedAbove20: false, crossedBelow80: false, dippedLow: false, spikedHigh: false };
+      const k = kArr[kArr.length - 1];
+      const kPrev = kArr[kArr.length - 2];
+      const kPrev2 = kArr[kArr.length - 3];
+      const d = dArr[dArr.length - 1];
+      const dippedLow = Math.min(kPrev, kPrev2) <= 20;
+      const spikedHigh = Math.max(kPrev, kPrev2) >= 80;
+      return {
+        k, kPrev, d, dippedLow, spikedHigh,
+        crossedAbove20: (kPrev <= 20 && k > 20) || (dippedLow && k > kPrev && k >= 20),
+        crossedBelow80: (kPrev >= 80 && k < 80) || (spikedHigh && k < kPrev && k <= 80)
+      };
+    }
+
+    function detectSwingPivots(cs, lookback = 2) {
+      const highs = [], lows = [];
+      for (let i = lookback; i < cs.length - lookback; i++) {
+        let isH = true, isL = true;
+        for (let j = i - lookback; j <= i + lookback; j++) {
+          if (j === i) continue;
+          if (cs[j].h >= cs[i].h) isH = false;
+          if (cs[j].l <= cs[i].l) isL = false;
+        }
+        if (isH) highs.push({ idx: i, wick: cs[i].h, body: Math.max(cs[i].o, cs[i].c) });
+        if (isL) lows.push({ idx: i, wick: cs[i].l, body: Math.min(cs[i].o, cs[i].c) });
+      }
+      return { highs, lows };
+    }
+
+    function findMaxTouchTrendline(cs, isBull, atr) {
+      const { highs, lows } = detectSwingPivots(cs, 2);
+      const pts = isBull ? lows : highs;
+      if (pts.length < 2) return null;
+      const n = cs.length;
+      const tol = Math.max(atr * 0.35, cs[n - 1].c * 0.0005);
+      let best = null;
+      const recent = pts.slice(-8);
+      for (const mode of ['wick', 'body']) {
+        for (let i = 0; i < recent.length - 1; i++) {
+          for (let j = i + 1; j < recent.length; j++) {
+            const p1 = recent[i], p2 = recent[j];
+            const y1 = p1[mode], y2 = p2[mode];
+            if (p2.idx - p1.idx < 3) continue;
+            const slope = (y2 - y1) / (p2.idx - p1.idx);
+            if (isBull && slope <= 0) continue;
+            if (!isBull && slope >= 0) continue;
+            let touches = 0, cuts = 0;
+            for (const p of pts) {
+              const lineY = y1 + slope * (p.idx - p1.idx);
+              const val = p[mode];
+              if (Math.abs(val - lineY) <= tol) touches++;
+              else if (isBull && val < lineY - tol * 1.4) cuts++;
+              else if (!isBull && val > lineY + tol * 1.4) cuts++;
+            }
+            if (cuts > 0) continue;
+            const currentY = y1 + slope * ((n - 1) - p1.idx);
+            const score = touches * 10 + (p2.idx / n);
+            if (!best || score > best.score) {
+              best = { mode, touches, slope, currentY, p1, p2, score, inZone: Math.abs(cs[n - 1].c - currentY) <= tol * 1.4 };
+            }
+          }
+        }
+      }
+      return best;
+    }
+
+    function detectCandleTriggers(cs) {
+      const n = cs.length;
+      if (n < 4) return { pattern: null, bull: false, bear: false };
+      const c = cs[n - 1], p = cs[n - 2], pp = cs[n - 3];
+      const rng = Math.max(1e-9, c.h - c.l);
+      const body = Math.abs(c.c - c.o);
+      const loWick = Math.min(c.o, c.c) - c.l;
+      const hiWick = c.h - Math.max(c.o, c.c);
+      const bullPin = loWick >= body * 1.6 && (loWick / rng) >= 0.48;
+      const bearPin = hiWick >= body * 1.6 && (hiWick / rng) >= 0.48;
+      const bullEngulf = p.c < p.o && c.c > c.o && c.c >= p.o && c.o <= p.c;
+      const bearEngulf = p.c > p.o && c.c < c.o && c.c <= p.o && c.o >= p.c;
+      const insideBar = c.h <= p.h && c.l >= p.l;
+      const morningStar = pp.c < pp.o && Math.abs(p.c - p.o) < Math.abs(pp.c - pp.o) * 0.45 && c.c > c.o && c.c > (pp.o + pp.c) / 2;
+      const eveningStar = pp.c > pp.o && Math.abs(p.c - p.o) < Math.abs(pp.c - pp.o) * 0.45 && c.c < c.o && c.c < (pp.o + pp.c) / 2;
+      if (morningStar) return { pattern: 'Morning Star', bull: true, bear: false };
+      if (eveningStar) return { pattern: 'Evening Star', bull: false, bear: true };
+      if (bullEngulf) return { pattern: 'Bull Engulfing', bull: true, bear: false };
+      if (bearEngulf) return { pattern: 'Bear Engulfing', bull: false, bear: true };
+      if (bullPin) return { pattern: 'Bull Pin Bar', bull: true, bear: false };
+      if (bearPin) return { pattern: 'Bear Pin Bar', bull: false, bear: true };
+      if (insideBar) return { pattern: 'Inside Bar', bull: c.c >= c.o, bear: c.c < c.o };
+      return { pattern: null, bull: false, bear: false };
+    }
+
+    function getNyDateKey(tsMs) {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(tsMs));
+      } catch (e) {
+        return new Date(tsMs).toISOString().slice(0, 10);
+      }
+    }
+
+    function detectFourHourNyRange(rawH4, rawLower) {
+      const norm = arr => (Array.isArray(arr) ? arr : []).map(c => ({
+        t: Number(c.t ?? c.time ?? 0),
+        o: Number(c.o ?? c.open), h: Number(c.h ?? c.high),
+        l: Number(c.l ?? c.low), c: Number(c.c ?? c.close)
+      })).filter(c => Number.isFinite(c.h) && Number.isFinite(c.l) && Number.isFinite(c.c));
+      const h4 = norm(rawH4);
+      const ltf = norm(rawLower);
+      if (h4.length >= 2) {
+        const refTs = h4[h4.length - 1].t || Date.now();
+        const todayNy = getNyDateKey(refTs);
+        const closedToday = h4.slice(0, -1).filter(c => c.t > 0 && getNyDateKey(c.t) === todayNy);
+        const pick = closedToday.length ? closedToday[0] : h4[h4.length - 2];
+        return { high: pick.h, low: pick.l, dayKey: todayNy, source: closedToday.length ? 'NY_FIRST_4H' : 'PREV_4H' };
+      }
+      // Fallback: derive a closed 4H range from the oldest completed block in current candles
+      if (ltf.length >= 16) {
+        const blk = ltf.slice(0, Math.min(16, Math.floor(ltf.length / 2)));
+        return { high: Math.max(...blk.map(c => c.h)), low: Math.min(...blk.map(c => c.l)), dayKey: 'SESSION', source: 'PROXY_4H' };
+      }
+      return null;
+    }
+
+    function evaluateStrategy(stratName, rawCandles, opts = {}) {
+      const px = Number(opts.px) || (rawCandles.length ? Number(rawCandles[rawCandles.length - 1].close ?? rawCandles[rawCandles.length - 1].c) : 0);
+      const cs = (Array.isArray(rawCandles) ? rawCandles : []).map(c => ({
+        t: Number(c.t ?? c.time ?? 0),
+        o: Number(c.o ?? c.open), h: Number(c.h ?? c.high),
+        l: Number(c.l ?? c.low), c: Number(c.c ?? c.close)
+      })).filter(c => Number.isFinite(c.o) && Number.isFinite(c.h) && Number.isFinite(c.l) && Number.isFinite(c.c));
+      const pois = detectRealPois(rawCandles);
+      const liveSig = opts.liveSig || null;
+      const isSellBase = Boolean(liveSig ? liveSig.dir === 'SELL' : pois.bias === 'BEARISH');
+      const n = cs.length;
+      if (n < 15 || !(px > 0)) {
+        const fbAtr = px * 0.0022;
+        return {
+          strategy: stratName,
+          dir: isSellBase ? 'SELL' : 'BUY',
+          entry: px,
+          sl: isSellBase ? px + fbAtr * 1.2 : px - fbAtr * 1.2,
+          tp: isSellBase ? px - fbAtr * 2.4 : px + fbAtr * 2.4,
+          orderType: isSellBase ? 'SELL LIMIT' : 'BUY LIMIT',
+          qualified: false,
+          score: 0,
+          reason: 'Waiting for live candles',
+          pois
+        };
+      }
+
+      const cls = cs.map(c => c.c);
+      const his = cs.map(c => c.h);
+      const los = cs.map(c => c.l);
+      const bodies = cs.map(c => Math.abs(c.c - c.o));
+      const avgBody = bodies.slice(-20).reduce((s, b) => s + b, 0) / Math.min(20, n);
+      let aSum = 0;
+      for (let i = Math.max(1, n - 14); i < n; i++) {
+        aSum += Math.max(his[i] - los[i], Math.abs(his[i] - cls[i - 1]), Math.abs(los[i] - cls[i - 1]));
+      }
+      const atr = Math.min(Math.max(aSum / 14, px * 0.0008), px * 0.015);
+      const last = cs[n - 1];
+      const prev = cs[n - 2];
+      const win25 = cs.slice(-25, -2);
+      const swHi = Math.max(...win25.map(c => c.h));
+      const swLo = Math.min(...win25.map(c => c.l));
+      const pivots = detectSwingPivots(cs, 2);
+      const trig = detectCandleTriggers(cs);
+      const stoch = computeStochastic(cs, 5, 3, 3);
+
+      let dir = isSellBase ? 'SELL' : 'BUY';
+      let entry = px, sl = isSellBase ? px + atr * 1.2 : px - atr * 1.2, tp = isSellBase ? px - atr * 2.4 : px + atr * 2.4;
+      let orderType = isSellBase ? 'SELL LIMIT' : 'BUY LIMIT';
+      let qualified = false;
+      let score = 0;
+      let reason = '';
+
+      if (stratName === 'SMC') {
+        // Locked-in @varisthetrader SMC: Sweep -> Failure to Swing -> CISD -> refined FVG/OB entry
+        const zone = isSellBase ? (pois.bearFvg || pois.bearOb) : (pois.bullFvg || pois.bullOb);
+        const cisdBull = last.c > Math.max(prev.o, prev.c) && cs[n - 3]?.c < cs[n - 3]?.o;
+        const cisdBear = last.c < Math.min(prev.o, prev.c) && cs[n - 3]?.c > cs[n - 3]?.o;
+        const cisdOk = isSellBase ? cisdBear : cisdBull;
+        const failSwing = isSellBase ? (last.h <= Math.max(prev.h, cs[n - 3]?.h || 0)) : (last.l >= Math.min(prev.l, cs[n - 3]?.l || Infinity));
+        entry = zone ? zone.mid : (isSellBase ? px + atr * 0.55 : px - atr * 0.55);
+        sl = zone ? (isSellBase ? Math.max(zone.top, swHi) + atr * 0.25 : Math.min(zone.bottom, swLo) - atr * 0.25) : (isSellBase ? entry + atr * 1.15 : entry - atr * 1.15);
+        const r = Math.max(atr * 0.6, Math.abs(entry - sl));
+        tp = isSellBase ? entry - r * 2.2 : entry + r * 2.2;
+        orderType = isSellBase ? 'SELL LIMIT' : 'BUY LIMIT';
+        score = (pois.hasValidZone ? 35 : 0) + (pois.hasSweep ? 25 : 0) + (cisdOk ? 25 : 0) + (failSwing ? 15 : 0);
+        qualified = pois.hasValidZone && (pois.hasSweep || pois.hasBos) && (cisdOk || failSwing);
+        reason = qualified ? `SMC confirmed: ${zone?.type || 'POI'} + ${pois.hasSweep ? 'Sweep' : 'BOS'}${cisdOk ? ' + CISD' : ''}` : `SMC waiting: ${!pois.hasValidZone ? 'no FVG/OB' : (!pois.hasSweep ? 'need Sweep/BOS' : 'need CISD')}`;
+      } else if (stratName === 'Price Action') {
+        // Locked-in APA: HTF structure -> 50%-0.618 Discount/Premium -> POI tap -> candle trigger
+        const legSpan = Math.max(atr, swHi - swLo);
+        const gp50 = swLo + legSpan * 0.50;
+        const gp618 = isSellBase ? swLo + legSpan * 0.618 : swHi - legSpan * 0.618;
+        const inGp = isSellBase ? (px >= gp50 && px <= swHi) : (px <= gp50 && px >= swLo);
+        entry = gp618;
+        sl = isSellBase ? Math.max(last.h, swHi) + atr * 0.35 : Math.min(last.l, swLo) - atr * 0.35;
+        const r = Math.max(atr * 0.7, Math.abs(entry - sl));
+        tp = isSellBase ? entry - r * 1.65 : entry + r * 1.65;
+        orderType = isSellBase ? (entry >= px ? 'SELL LIMIT' : 'SELL STOP') : (entry <= px ? 'BUY LIMIT' : 'BUY STOP');
+        const trigOk = isSellBase ? trig.bear : trig.bull;
+        score = (pois.hasStructure ? 30 : 0) + (inGp ? 30 : 0) + (trigOk ? 40 : 0);
+        qualified = pois.hasStructure && inGp && (trigOk || pois.hasRejection);
+        reason = qualified ? `APA confirmed: 0.5-0.618 zone + ${trig.pattern || 'rejection'}` : `APA waiting: ${!inGp ? 'outside 0.5-0.618' : 'need candle trigger'}`;
+      } else if (stratName === 'Break & Retest') {
+        // Locked-in @fx.strategies: Uptrend Cont=HH / Rev=HL; Downtrend Cont=LL / Rev=LH
+        const hs = pivots.highs.slice(-3);
+        const ls = pivots.lows.slice(-3);
+        const lastHH = hs.length ? hs[hs.length - 1].wick : swHi;
+        const lastHL = ls.length ? ls[ls.length - 1].wick : swLo;
+        const lastLL = ls.length ? ls[ls.length - 1].wick : swLo;
+        const lastLH = hs.length ? hs[hs.length - 1].wick : swHi;
+        const uptrend = pois.bias === 'BULLISH';
+        // Check reversal break first, else continuation
+        let setupLabel = uptrend ? 'Cont (HH)' : 'Cont (LL)';
+        let lvl = uptrend ? lastHH : lastLL;
+        if (uptrend && last.c < lastHL) {
+          dir = 'SELL'; lvl = lastHL; setupLabel = 'Rev (HL)';
+        } else if (!uptrend && last.c > lastLH) {
+          dir = 'BUY'; lvl = lastLH; setupLabel = 'Rev (LH)';
+        } else {
+          dir = uptrend ? 'BUY' : 'SELL';
+        }
+        const isSell = dir === 'SELL';
+        const retesting = Math.abs(px - lvl) <= atr * 1.1;
+        entry = lvl;
+        sl = isSell ? lvl + atr * 1.15 : lvl - atr * 1.15;
+        const r = Math.abs(entry - sl);
+        tp = isSell ? entry - r * 1.9 : entry + r * 1.9;
+        orderType = isSell ? (entry >= px ? 'SELL LIMIT' : 'SELL STOP') : (entry <= px ? 'BUY LIMIT' : 'BUY STOP');
+        score = (pois.hasBos ? 45 : 0) + (retesting ? 35 : 0) + (pois.hasRejection ? 20 : 0);
+        qualified = pois.hasBos && retesting;
+        reason = qualified ? `B&R ${setupLabel} @ ${lvl.toFixed(2)}` : `B&R waiting: ${!pois.hasBos ? 'need close break' : `retest @ ${lvl.toFixed(2)}`}`;
+      } else if (stratName === 'Liquidity Sweep') {
+        // Locked-in @cyforex2 3 confirmations: (1) close back inside (2) corrective approach (3) HTF POI behind pool
+        const priorBodies = bodies.slice(-6, -2);
+        const avgApproach = priorBodies.length ? priorBodies.reduce((s, b) => s + b, 0) / priorBodies.length : avgBody;
+        const corrective = avgApproach <= avgBody * 1.05;
+        const bullSweep = (last.l < swLo && last.c > swLo) || (prev.l < swLo && prev.c > swLo);
+        const bearSweep = (last.h > swHi && last.c < swHi) || (prev.h > swHi && prev.c < swHi);
+        if (bullSweep) dir = 'BUY';
+        else if (bearSweep) dir = 'SELL';
+        const isSell = dir === 'SELL';
+        const pool = isSell ? swHi : swLo;
+        const poiBehind = isSell ? Boolean(pois.bearOb || pois.bearFvg) : Boolean(pois.bullOb || pois.bullFvg);
+        entry = isSell ? pool - atr * 0.18 : pool + atr * 0.18;
+        sl = isSell ? Math.max(pool, last.h) + atr * 0.35 : Math.min(pool, last.l) - atr * 0.35;
+        const r = Math.max(atr * 0.65, Math.abs(entry - sl));
+        tp = isSell ? entry - r * 2.0 : entry + r * 2.0;
+        orderType = isSell ? 'SELL LIMIT' : 'BUY LIMIT';
+        score = ((bullSweep || bearSweep) ? 45 : 0) + (corrective ? 25 : 0) + (poiBehind ? 30 : 0);
+        qualified = (bullSweep || bearSweep) && (corrective || poiBehind);
+        reason = qualified ? `Sweep confirmed (${corrective ? 'corrective' : 'sharp'}${poiBehind ? ' + POI' : ''})` : `Sweep waiting: ${(bullSweep || bearSweep) ? 'need corrective/POI' : 'no rejection close inside'}`;
+      } else if (stratName === 'Trend Following') {
+        // Locked-in @cyforex2 Trendline + Stochastic (5,3,3): max-touch wicks/bodies zone + cross-back + 2R TP
+        const isBull = pois.bias !== 'BEARISH';
+        dir = isBull ? 'BUY' : 'SELL';
+        const tl = findMaxTouchTrendline(cs, isBull, atr);
+        const srNear = Math.abs(px - (isBull ? swLo : swHi)) <= atr * 1.6;
+        const stochOk = isBull ? stoch.crossedAbove20 : stoch.crossedBelow80;
+        const tlZone = tl ? tl.currentY : (isBull ? computeEma(cls, 20) : computeEma(cls, 20));
+        entry = tlZone;
+        sl = isBull ? Math.min(last.l, prev.l, tlZone) - atr * 0.5 : Math.max(last.h, prev.h, tlZone) + atr * 0.5;
+        const r = Math.max(atr * 0.75, Math.abs(entry - sl));
+        tp = isBull ? entry + r * 2.0 : entry - r * 2.0;
+        orderType = isBull ? (entry <= px ? 'BUY LIMIT' : 'BUY STOP') : (entry >= px ? 'SELL LIMIT' : 'SELL STOP');
+        score = (tl ? 40 : 0) + (tl?.inZone ? 20 : 0) + (srNear ? 15 : 0) + (stochOk ? 25 : 0);
+        qualified = Boolean(tl && tl.touches >= 2 && tl.inZone && stochOk);
+        reason = qualified ? `TL (${tl.mode}, ${tl.touches} touches) + Stoch(5,3,3) cross` : `TL waiting: ${!tl ? 'no clean TL' : (!tl.inZone ? 'not in TL zone' : 'need Stoch 5/3/3 cross')}`;
+      } else {
+        // Locked-in @data.trader7 Scalping: NY first closed 4H range + M5 body close outside + close back inside + 2R TP
+        const rng4h = detectFourHourNyRange(opts.rawH4 || [], rawCandles);
+        if (rng4h) {
+          let brokeAbove = false, brokeBelow = false, breakExtremeHi = rng4h.high, breakExtremeLo = rng4h.low;
+          const scan = cs.slice(-30, -1);
+          for (const bar of scan) {
+            if (bar.c > rng4h.high) { brokeAbove = true; if (bar.h > breakExtremeHi) breakExtremeHi = bar.h; }
+            if (bar.c < rng4h.low) { brokeBelow = true; if (bar.l < breakExtremeLo) breakExtremeLo = bar.l; }
+          }
+          const closedBackFromHigh = brokeAbove && last.c < rng4h.high && last.c > rng4h.low;
+          const closedBackFromLow = brokeBelow && last.c > rng4h.low && last.c < rng4h.high;
+          if (closedBackFromHigh) {
+            dir = 'SELL'; entry = last.c;
+            const rawDist = Math.abs(breakExtremeHi - entry);
+            sl = rawDist > atr * 2.2 ? Math.max(prev.h, last.h) + atr * 0.25 : breakExtremeHi;
+            const r = Math.max(atr * 0.45, Math.abs(sl - entry));
+            tp = entry - r * 2.0;
+            orderType = 'MARKET SELL';
+            qualified = true; score = 90;
+            reason = `4H Range fakeout SELL (${rng4h.source})`;
+          } else if (closedBackFromLow) {
+            dir = 'BUY'; entry = last.c;
+            const rawDist = Math.abs(entry - breakExtremeLo);
+            sl = rawDist > atr * 2.2 ? Math.min(prev.l, last.l) - atr * 0.25 : breakExtremeLo;
+            const r = Math.max(atr * 0.45, Math.abs(entry - sl));
+            tp = entry + r * 2.0;
+            orderType = 'MARKET BUY';
+            qualified = true; score = 90;
+            reason = `4H Range fakeout BUY (${rng4h.source})`;
+          } else {
+            // Waiting for close-outside & re-entry; show nearest range edge as watch level
+            const distHi = Math.abs(rng4h.high - px), distLo = Math.abs(px - rng4h.low);
+            const watchSell = distHi <= distLo;
+            dir = watchSell ? 'SELL' : 'BUY';
+            entry = watchSell ? rng4h.high : rng4h.low;
+            sl = watchSell ? rng4h.high + atr * 0.75 : rng4h.low - atr * 0.75;
+            const r = Math.abs(entry - sl);
+            tp = watchSell ? entry - r * 2.0 : entry + r * 2.0;
+            orderType = watchSell ? 'SELL LIMIT' : 'BUY LIMIT';
+            qualified = false; score = (brokeAbove || brokeBelow) ? 55 : 25;
+            reason = (brokeAbove || brokeBelow) ? 'Closed outside 4H range — waiting close back inside' : `4H Range [${rng4h.low.toFixed(2)}–${rng4h.high.toFixed(2)}] watching`;
+          }
+        } else {
+          entry = px;
+          sl = isSellBase ? px + atr * 0.85 : px - atr * 0.85;
+          tp = isSellBase ? px - atr * 1.7 : px + atr * 1.7;
+          orderType = isSellBase ? 'MARKET SELL' : 'MARKET BUY';
+          qualified = false; score = 15;
+          reason = 'Waiting for 4H range candles';
+        }
+      }
+
+      return { strategy: stratName, dir, entry, sl, tp, orderType, qualified, score, reason, pois, atr };
+    }
+
+    function selectAiAutoPickStrategy(rawCandles, opts = {}) {
+      const candidates = ['Scalping', 'Liquidity Sweep', 'Trend Following', 'Break & Retest', 'SMC', 'Price Action'];
+      const results = candidates.map(name => evaluateStrategy(name, rawCandles, opts));
+      const adx = Number(opts.liveSig?.adx) || 0;
+      const tf = String(opts.tf || '15m').toLowerCase();
+      // Slight market-regime nudge so AI Auto-Pick truly matches market condition
+      for (const r of results) {
+        if (r.strategy === 'Trend Following' && adx >= 25) r.score += 18;
+        if (r.strategy === 'Scalping' && tf === '5m') r.score += 16;
+        if (r.strategy === 'Liquidity Sweep' && r.qualified) r.score += 15;
+        if (r.strategy === 'SMC' && r.pois?.hasValidZone && (r.pois?.hasSweep || r.pois?.hasBos)) r.score += 12;
+      }
+      results.sort((a, b) => (b.qualified - a.qualified) || (b.score - a.score));
+      const pick = results[0];
+      return { ...pick, autoPicked: true };
     }
 
     function scoreCandlesMtf(kl15, kl1h, pxFallback, kl4h = null, pairName = '') {
