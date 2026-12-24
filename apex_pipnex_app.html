@@ -2021,7 +2021,7 @@
       if (dirBadge) {
         if (!mtfAligned) {
           dirBadge.className = 'px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1';
-          dirBadge.innerHTML = `<i data-lucide="clock" class="w-3.5 h-3.5"></i><span>WAIT</span>`;
+          dirBadge.innerHTML = `<i data-lucide="clock" class="w-3.5 h-3.5"></i><span>WAIT · ${isBuy ? 'BUY' : 'SELL'} LEAN</span>`;
         } else {
           dirBadge.className = isBuy
             ? 'px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1'
@@ -2033,7 +2033,7 @@
       if (sotdAnaEl && m && m.live) {
         sotdAnaEl.textContent = mtfAligned
           ? `H4 + H1 + M15 aligned ${isBuy ? 'BULLISH' : 'BEARISH'} (Confluence Score ${m.conf}/100, NOT a guaranteed win rate). Safe TP1 sits just before opposing swing liquidity (${tp1.toFixed(dec)}). Move SL to Break-Even once TP1 or +1.0R hits.`
-          : `WAIT — Timeframes disagree (H4 ${h4Ok === false ? 'conflicts' : (hasH4 ? 'aligned' : 'loading')} • H1 ${h1Ok ? 'aligned' : 'conflicts'}). Do not force an entry until H4, H1, and M15 point the same way.`;
+          : `WAIT (Potential ${isBuy ? 'BUY' : 'SELL'} levels shown below) — Timeframes disagree (H4 ${h4Ok === false ? 'conflicts' : (hasH4 ? 'aligned' : 'loading')} • H1 ${h1Ok ? 'aligned' : 'conflicts'}). Do not force an entry until H4, H1, and M15 align ${isBuy ? 'BULLISH' : 'BEARISH'}.`;
       }
 
       const confBadge = document.getElementById('sotdConfBadge');
@@ -4647,32 +4647,70 @@
         stepsBox.innerHTML = `<div class="text-violet-300 animate-pulse">1/5 Fetching live ${pair} candles...</div>`;
         await new Promise(res => setTimeout(res, 250));
 
-        // Fetch real OHLC candles (Binance for BTCUSD, MetaApi historical candles for XAUUSD/EURUSD)
+        // Fetch real OHLC candles across selected TF + H1 + H4 (Binance for BTCUSD, MetaApi for XAUUSD/EURUSD)
         let candles = [];
+        let candlesH1 = [];
+        let candlesH4 = [];
         let dataSource = 'Live Quote + EAT';
+        const tfMap = { '5': '5m', '15': '15m', '60': '1h', '240': '4h' };
+        const mTf = tfMap[tfSel] || '15m';
+
         if (pair === 'BTCUSD') {
-          const bTf = tfSel === '60' ? '1h' : (tfSel === '240' ? '4h' : (tfSel === '5' ? '5m' : '15m'));
-          const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${bTf}&limit=60`).catch(() => null);
-          if (r && r.ok) {
-            const kl = await r.json().catch(() => []);
-            candles = kl.map(c => ({ o: +c[1], h: +c[2], l: +c[3], c: +c[4] }));
-            dataSource = `Binance ${bTf} (60 bars)`;
+          const [rMain, rH1, rH4] = await Promise.all([
+            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${mTf}&limit=60`).catch(() => null),
+            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=60`).catch(() => null),
+            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=40`).catch(() => null)
+          ]);
+          const mapBin = kl => kl.map(c => ({ t: +c[0], o: +c[1], h: +c[2], l: +c[3], c: +c[4] }));
+          if (rMain && rMain.ok) {
+            const kl = await rMain.json().catch(() => []);
+            if (Array.isArray(kl) && kl.length >= 20) {
+              candles = mapBin(kl);
+              dataSource = `Binance ${mTf} (${candles.length} bars)`;
+            }
           }
+          if (rH1 && rH1.ok) { const kl = await rH1.json().catch(() => []); if (Array.isArray(kl)) candlesH1 = mapBin(kl); }
+          if (rH4 && rH4.ok) { const kl = await rH4.json().catch(() => []); if (Array.isArray(kl)) candlesH4 = mapBin(kl); }
         } else if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId) {
-          const mTf = tfSel === '60' ? '1h' : (tfSel === '240' ? '4h' : (tfSel === '5' ? '5m' : '15m'));
           const sym = await resolveMetaSymbol(pair);
-          const url = `${metaApiMarketDataBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes/${mTf}/candles?limit=60`;
-          const r = await fetch(url, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } }).catch(() => null);
-          if (r && r.ok) {
-            const arr = await r.json().catch(() => []);
+          const mdBase = `${metaApiMarketDataBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/historical-market-data/symbols/${encodeURIComponent(sym)}/timeframes`;
+          const hdr = { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } };
+          const [rMain, rH1, rH4] = await Promise.all([
+            fetch(`${mdBase}/${mTf}/candles?limit=60`, hdr).catch(() => null),
+            mTf === '1h' ? Promise.resolve(null) : fetch(`${mdBase}/1h/candles?limit=60`, hdr).catch(() => null),
+            mTf === '4h' ? Promise.resolve(null) : fetch(`${mdBase}/4h/candles?limit=40`, hdr).catch(() => null)
+          ]);
+          const mapMeta = arr => arr.map(c => ({ t: c.time ? new Date(c.time).getTime() : 0, o: +c.open, h: +c.high, l: +c.low, c: +c.close }));
+          if (rMain && rMain.ok) {
+            const arr = await rMain.json().catch(() => []);
             if (Array.isArray(arr) && arr.length >= 20) {
-              candles = arr.map(c => ({ o: +c.open, h: +c.high, l: +c.low, c: +c.close }));
+              candles = mapMeta(arr);
               dataSource = `MetaApi ${sym} ${mTf} (${candles.length} bars)`;
             }
           }
+          if (mTf === '1h') candlesH1 = candles;
+          else if (rH1 && rH1.ok) { const arr = await rH1.json().catch(() => []); if (Array.isArray(arr)) candlesH1 = mapMeta(arr); }
+          if (mTf === '4h') candlesH4 = candles;
+          else if (rH4 && rH4.ok) { const arr = await rH4.json().catch(() => []); if (Array.isArray(arr)) candlesH4 = mapMeta(arr); }
         }
 
-        // Compute real SMC structure, ATR, swing highs/lows, and EMA trend
+        // Helper: determine true directional trend of a candle array (EMA + recent price slope)
+        const getTfTrend = (arr) => {
+          if (!Array.isArray(arr) || arr.length < 15) return null;
+          const cl = arr.map(c => c.c);
+          const e20 = computeEma(cl, 20);
+          const e50 = computeEma(cl, Math.min(50, cl.length));
+          const lastC = cl[cl.length - 1];
+          const prev4 = cl[Math.max(0, cl.length - 5)];
+          if (lastC > e20 && e20 >= e50) return 'BULL';
+          if (lastC < e20 && e20 <= e50) return 'BEAR';
+          return lastC >= prev4 ? 'BULL' : 'BEAR';
+        };
+        const tMain = getTfTrend(candles);
+        const tH1 = getTfTrend(candlesH1);
+        const tH4 = getTfTrend(candlesH4);
+
+        // Compute real structure, ATR, RSI, ADX, momentum & strategy engine result
         let isBuy = (Number(PAIRS[pair].chg) || 0) >= 0;
         let atr = px * 0.0022;
         let sh = px * 1.004, slw = px * 0.996;
@@ -4680,6 +4718,14 @@
         let orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
         let e1 = px, e2 = px, sl = px, tp1 = px, tp2 = px;
         let regime = 'Normal Volatility';
+        let activeLensStrat = chosenLensStrat === 'AI Auto-Pick' ? 'SMC' : chosenLensStrat;
+        let stratReason = 'Waiting for live candles';
+        let stratQualified = false;
+        let validityScore = 0;
+        let rsiVal = 50, adxVal = 0;
+        let mtfSummary = 'MTF: loading';
+        let statusMode = 'WAIT'; // 'READY' | 'WATCH' | 'WAIT'
+        let conflictMsg = '';
 
         if (candles.length >= 20) {
           const closes = candles.map(c => c.c);
@@ -4687,8 +4733,8 @@
           const lows = candles.map(c => c.l);
           const ema20 = computeEma(closes, 20);
           const ema50 = computeEma(closes, Math.min(50, closes.length));
-          const rsi = computeRsi(closes, 14);
-          const adx = computeAdx(highs, lows, closes, 14);
+          rsiVal = computeRsi(closes, 14);
+          adxVal = computeAdx(highs, lows, closes, 14);
           let atrSum = 0;
           for (let i = Math.max(1, candles.length - 14); i < candles.length; i++) {
             atrSum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
@@ -4697,33 +4743,84 @@
           sh = Math.max(...highs.slice(-24));
           slw = Math.min(...lows.slice(-24));
           const eq = (sh + slw) / 2;
-          isBuy = ema20 >= ema50;
-          regime = adx >= 25 ? `Trending (ADX ${adx.toFixed(0)})` : (adx >= 18 ? `Transition (ADX ${adx.toFixed(0)})` : `Ranging (ADX ${adx.toFixed(0)})`);
-          structLbl = isBuy
-            ? (px < eq ? `Bullish Discount (RSI ${rsi.toFixed(0)})` : `Bullish Premium — Wait Pullback (RSI ${rsi.toFixed(0)})`)
-            : (px > eq ? `Bearish Premium (RSI ${rsi.toFixed(0)})` : `Bearish Discount — Wait Pullback (RSI ${rsi.toFixed(0)})`);
 
-          // Smart order-type choice anchored to live MT5 bid/ask (never label BUY LIMIT above ask or SELL LIMIT below bid)
+          // Detect real short-term selling/buying impulse on the chart timeframe (catches "bullish overall but selling now in M15"!)
+          const last3 = candles.slice(-3);
+          const bearBars = last3.filter(c => c.c < c.o).length;
+          const bullBars = last3.filter(c => c.c > c.o).length;
+          const sellingNow = (bearBars >= 2 && closes[closes.length - 1] < closes[closes.length - 4]) || (rsiVal <= 35 && closes[closes.length - 1] < ema20);
+          const buyingNow = (bullBars >= 2 && closes[closes.length - 1] > closes[closes.length - 4]) || (rsiVal >= 65 && closes[closes.length - 1] > ema20);
+
+          // Run the REAL unified 6-strategy engine instead of a fake proxy!
+          const liveSigObj = {
+            dir: (tH1 || tMain) === 'BEAR' ? 'SELL' : 'BUY',
+            entry: px,
+            sl: (tH1 || tMain) === 'BEAR' ? px + atr * 1.3 : px - atr * 1.3,
+            tp: (tH1 || tMain) === 'BEAR' ? px - atr * 2.6 : px + atr * 2.6
+          };
+          const stratEval = chosenLensStrat === 'AI Auto-Pick'
+            ? selectAiAutoPickStrategy(candles, { px, liveSig: liveSigObj, tf: mTf, rawH4: candlesH4 })
+            : evaluateStrategy(chosenLensStrat, candles, { px, liveSig: liveSigObj, tf: mTf, rawH4: candlesH4 });
+
+          activeLensStrat = stratEval.strategy || activeLensStrat;
+          stratQualified = Boolean(stratEval.qualified);
+          stratReason = stratEval.reason || 'Evaluated live candles';
+          isBuy = stratEval.dir !== 'SELL';
+
           const refLive = isBuy ? liveAsk : liveBid;
-          const distFromEma = Math.abs(refLive - ema20);
-          if (distFromEma <= atr * 0.35 && ((isBuy && refLive < eq) || (!isBuy && refLive > eq))) {
-            orderLbl = isBuy ? 'MARKET BUY' : 'MARKET SELL';
+          const rawEntry = Number(stratEval.entry) > 0 ? Number(stratEval.entry) : refLive;
+          const halfZone = Math.max(atr * 0.12, refLive * 0.00012);
+          e1 = rawEntry - halfZone;
+          e2 = rawEntry + halfZone;
+          orderLbl = resolveValidOrderType(isBuy, rawEntry, liveBid, liveAsk, atr * 0.12);
+          if (orderLbl.startsWith('MARKET')) {
             e1 = refLive; e2 = refLive;
-          } else {
-            e1 = isBuy ? Math.max(slw + atr * 0.25, ema20 - atr * 0.35) : Math.min(sh - atr * 0.25, ema20 + atr * 0.15);
-            e2 = isBuy ? Math.max(e1 + atr * 0.15, ema20 - atr * 0.05) : Math.min(sh - atr * 0.1, ema20 + atr * 0.45);
-            const rawMid = (e1 + e2) / 2;
-            orderLbl = resolveValidOrderType(isBuy, rawMid, liveBid, liveAsk, atr * 0.15);
-            if (orderLbl.startsWith('MARKET')) {
-              e1 = refLive; e2 = refLive;
-            }
           }
-          const midE = (e1 + e2) / 2;
-          const effRef = orderLbl.startsWith('MARKET') ? refLive : midE;
-          sl = isBuy ? Math.min(effRef - atr * 1.4, slw - atr * 0.2) : Math.max(effRef + atr * 1.4, sh + atr * 0.2);
-          const risk = Math.max(atr * 0.8, Math.abs(effRef - sl));
-          tp1 = isBuy ? effRef + risk * 2.0 : effRef - risk * 2.0;
+          const effRef = orderLbl.startsWith('MARKET') ? refLive : rawEntry;
+          sl = Number(stratEval.sl) > 0 ? Number(stratEval.sl) : (isBuy ? Math.min(effRef - atr * 1.3, slw - atr * 0.2) : Math.max(effRef + atr * 1.3, sh + atr * 0.2));
+          if (isBuy && sl >= effRef) sl = effRef - atr * 1.2;
+          if (!isBuy && sl <= effRef) sl = effRef + atr * 1.2;
+          const risk = Math.max(atr * 0.6, Math.abs(effRef - sl));
+          tp1 = Number(stratEval.tp) > 0 ? Number(stratEval.tp) : (isBuy ? effRef + risk * 2.0 : effRef - risk * 2.0);
+          if (isBuy && tp1 <= effRef) tp1 = effRef + risk * 2.0;
+          if (!isBuy && tp1 >= effRef) tp1 = effRef - risk * 2.0;
           tp2 = isBuy ? effRef + risk * 3.0 : effRef - risk * 3.0;
+
+          // Honest MTF & momentum conflict check
+          const wantDir = isBuy ? 'BULL' : 'BEAR';
+          const h4Conflict = Boolean(tH4 && tH4 !== wantDir);
+          const h1Conflict = Boolean(tH1 && tH1 !== wantDir);
+          const momConflict = isBuy ? sellingNow : buyingNow;
+
+          const arrow = t => t === 'BULL' ? '↑BULL' : (t === 'BEAR' ? '↓BEAR' : '—');
+          mtfSummary = `MTF: H4 ${arrow(tH4)} · H1 ${arrow(tH1)} · ${mTf.toUpperCase()} ${arrow(tMain)}`;
+
+          // Compute transparent Setup Validity Score (0–100)
+          validityScore = Math.round(
+            (stratEval.score || 0) * 0.45 +
+            (stratQualified ? 20 : 0) +
+            (!h4Conflict ? 15 : 0) +
+            (!h1Conflict ? 10 : 0) +
+            (!momConflict ? 10 : 0)
+          );
+          validityScore = Math.max(0, Math.min(100, validityScore));
+
+          if (h4Conflict || h1Conflict) {
+            statusMode = 'WAIT';
+            conflictMsg = `HTF conflict (${h4Conflict ? 'H4' : ''}${h4Conflict && h1Conflict ? '+' : ''}${h1Conflict ? 'H1' : ''} opposes ${isBuy ? 'BUY' : 'SELL'})`;
+          } else if (momConflict) {
+            statusMode = 'WATCH';
+            conflictMsg = `Active ${mTf} ${isBuy ? 'selloff' : 'rally'} (RSI ${rsiVal.toFixed(0)}) — wait for reversal close before entering ${isBuy ? 'BUY' : 'SELL'}`;
+          } else if (stratQualified && validityScore >= 65) {
+            statusMode = 'READY';
+          } else {
+            statusMode = 'WATCH';
+            conflictMsg = stratQualified ? `Low validity (${validityScore}/100) — wait for stronger alignment` : stratReason;
+          }
+
+          regime = adxVal >= 25 ? `Strong Move (ADX ${adxVal.toFixed(0)})` : (adxVal >= 18 ? `Transition (ADX ${adxVal.toFixed(0)})` : `Ranging (ADX ${adxVal.toFixed(0)})`);
+          const momTxt = sellingNow ? 'Selling pressure' : (buyingNow ? 'Buying pressure' : 'Balanced');
+          structLbl = `${isBuy ? (px < eq ? 'Bullish Discount' : 'Bullish Premium') : (px > eq ? 'Bearish Premium' : 'Bearish Discount')} · ${momTxt} (RSI ${rsiVal.toFixed(0)})`;
         } else {
           const refLive = isBuy ? liveAsk : liveBid;
           e1 = isBuy ? refLive - atr * 0.45 : refLive + atr * 0.15;
@@ -4734,45 +4831,44 @@
           sl = isBuy ? effRef - atr * 1.4 : effRef + atr * 1.4;
           tp1 = isBuy ? effRef + atr * 2.8 : effRef - atr * 2.8;
           tp2 = isBuy ? effRef + atr * 4.2 : effRef - atr * 4.2;
+          statusMode = 'WAIT';
+          validityScore = 15;
+          conflictMsg = 'Live candles unavailable — connect MetaApi Cloud for real analysis';
         }
 
-        // Evaluate best strategy when AI Auto-Pick is active (or show fallback note)
-        let activeLensStrat = chosenLensStrat;
-        if (chosenLensStrat === 'AI Auto-Pick') {
-          if (regime.includes('Trending')) activeLensStrat = 'Trend Following';
-          else if (tfSel === '5' || tfSel === '15') activeLensStrat = 'SMC';
-          else if (structLbl.includes('Pullback')) activeLensStrat = 'Break & Retest';
-          else if (regime.includes('Ranging')) activeLensStrat = 'Liquidity Sweep';
-          else activeLensStrat = 'Price Action';
-        }
         const sess = typeof getEatSessionContext === 'function' ? getEatSessionContext() : { eatStr: '', session: 'Live' };
-        stepsBox.innerHTML = `<div class="text-emerald-300">✓ Candles loaded (${dataSource})</div><div class="text-violet-300 animate-pulse">3/5 Scoring ${escapeHtml(activeLensStrat)} strategy &amp; AI thesis...</div>`;
-        await new Promise(res => setTimeout(res, 250));
-        let thesis = `[${activeLensStrat}] ${dataSource} · ${structLbl} · ${regime} · ${sess.session}. ${orderLbl} placed at ${isBuy ? 'demand pullback' : 'supply pullback'} targeting ${tp1.toFixed(dec)} / ${tp2.toFixed(dec)}.`;
+        stepsBox.innerHTML = `<div class="text-emerald-300">✓ Candles loaded (${dataSource})</div><div class="text-violet-300 animate-pulse">3/5 Scoring real ${escapeHtml(activeLensStrat)} rules &amp; MTF validity...</div>`;
+        await new Promise(res => setTimeout(res, 200));
+
+        let thesis = `[${activeLensStrat} · Validity ${validityScore}/100] ${statusMode === 'READY' ? 'QUALIFIED' : statusMode}${conflictMsg ? ` — ${conflictMsg}` : ''}. ${stratReason}. ${mtfSummary} · ${sess.session}. ${orderLbl} zone ${Math.min(e1, e2).toFixed(dec)}–${Math.max(e1, e2).toFixed(dec)}, SL ${sl.toFixed(dec)}, TP1 ${tp1.toFixed(dec)} / TP2 ${tp2.toFixed(dec)}.`;
 
         // Enhance thesis with Gemini 4 Hydrogen if key is set (non-blocking graceful fallback)
         if (state.geminiKey) {
           const gRes = await callGeminiWithFallback({
-            contents: [{ parts: [{ text: `You are an institutional SMC trading mentor. Write a crisp 2-sentence ${activeLensStrat} trade plan thesis for ${pair} using ONLY these live facts: Price ${px.toFixed(dec)}, Swing High ${sh.toFixed(dec)}, Swing Low ${slw.toFixed(dec)}, Structure "${structLbl}", Regime "${regime}", Session "${sess.session} (${sess.eatStr})", Order "${orderLbl}", Entry ${Math.min(e1, e2).toFixed(dec)}-${Math.max(e1, e2).toFixed(dec)}, SL ${sl.toFixed(dec)}, TP1 ${tp1.toFixed(dec)}, TP2 ${tp2.toFixed(dec)}. Do not invent other prices.` }] }],
-            generationConfig: { temperature: 0.4, maxOutputTokens: 220 }
+            contents: [{ parts: [{ text: `You are a blunt, honest institutional trading mentor. Write a crisp 2-sentence assessment for ${pair} using ONLY these live facts: Status "${statusMode}" (Validity ${validityScore}/100), Strategy "${activeLensStrat}", Rule Check "${stratReason}", ${mtfSummary}, Conflict "${conflictMsg || 'None'}", Live Bid/Ask ${liveBid.toFixed(dec)}/${liveAsk.toFixed(dec)}, Structure "${structLbl}", Regime "${regime}", Session "${sess.session} (${sess.eatStr})", Order "${orderLbl}", Entry ${Math.min(e1, e2).toFixed(dec)}-${Math.max(e1, e2).toFixed(dec)}, SL ${sl.toFixed(dec)}, TP1 ${tp1.toFixed(dec)}, TP2 ${tp2.toFixed(dec)}. Clearly tell the user if the setup is NOT valid yet or fights momentum. Do not invent other prices.` }] }],
+            generationConfig: { temperature: 0.3, maxOutputTokens: 220 }
           });
           const aiTxt = gRes.ok ? gRes.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() : '';
           if (aiTxt) thesis = aiTxt;
         }
 
-        const steps = [
-          `Strategy: ${chosenLensStrat === 'AI Auto-Pick' ? `AI Auto → ${activeLensStrat}` : activeLensStrat}`,
-          `Data: ${dataSource}`,
-          `Structure: ${structLbl}`,
-          `Swings: SH ${sh.toFixed(dec)} / SL ${slw.toFixed(dec)}`,
-          `Regime: ${regime} · ${sess.session} (${sess.eatStr})`
-        ];
-        stepsBox.innerHTML = steps.map(s => `<div class="flex items-center gap-2 text-emerald-300"><span>✓</span><span>${escapeHtml(s)}</span></div>`).join('');
+        const badgeColor = statusMode === 'READY'
+          ? (isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300')
+          : 'bg-amber-500/20 text-amber-300';
+        const valColor = validityScore >= 70 ? 'text-emerald-300' : (validityScore >= 45 ? 'text-amber-300' : 'text-rose-300');
 
-        document.getElementById('lensStatusBadge').textContent = `READY · ${orderLbl}`;
-        document.getElementById('lensStatusBadge').className = isBuy
-          ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
-          : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+        const steps = [
+          { ok: true, txt: `Strategy: ${chosenLensStrat === 'AI Auto-Pick' ? `AI Auto → ${activeLensStrat}` : activeLensStrat} (${stratReason})` },
+          { ok: true, txt: `Data: ${dataSource} · Live ${liveBid.toFixed(dec)} / ${liveAsk.toFixed(dec)}` },
+          { ok: !conflictMsg.includes('HTF'), txt: mtfSummary },
+          { ok: stratQualified && statusMode === 'READY', txt: `Validity: ${validityScore}/100 — ${statusMode}${conflictMsg ? ` (${conflictMsg})` : ' (All checks passed)'}`, cls: valColor },
+          { ok: true, txt: `Structure: ${structLbl} · SH ${sh.toFixed(dec)} / SL ${slw.toFixed(dec)}` },
+          { ok: true, txt: `Regime: ${regime} · ${sess.session} (${sess.eatStr})` }
+        ];
+        stepsBox.innerHTML = steps.map(s => `<div class="flex items-start gap-2 ${s.cls || (s.ok ? 'text-emerald-300' : 'text-amber-300')}"><span>${s.ok ? '✓' : '⚠'}</span><span>${escapeHtml(s.txt)}</span></div>`).join('');
+
+        document.getElementById('lensStatusBadge').textContent = `${statusMode} · ${validityScore}/100 · ${orderLbl}`;
+        document.getElementById('lensStatusBadge').className = `px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badgeColor}`;
         const selEl = document.getElementById('lensOrderSel');
         if (selEl) selEl.value = orderLbl;
         document.getElementById('lensThesis').textContent = thesis;
@@ -4783,8 +4879,15 @@
         const rrNum = Math.abs(midCalc - sl) > 0 ? (Math.abs(tp1 - midCalc) / Math.abs(midCalc - sl)) : 2.0;
         document.getElementById('lensRR').textContent = `1:${rrNum.toFixed(1)}`;
         const noticeEl = document.getElementById('lensExecNotice');
-        if (noticeEl) { noticeEl.classList.add('hidden'); noticeEl.innerHTML = ''; }
-        toast(`Trade Lens scan complete (${dataSource})`, 'emerald');
+        if (noticeEl) {
+          if (statusMode !== 'READY' && conflictMsg) {
+            noticeEl.classList.remove('hidden');
+            noticeEl.innerHTML = `<div class="font-semibold text-amber-200">⚠ Setup not fully valid yet (${validityScore}/100): ${escapeHtml(conflictMsg)}</div>`;
+          } else {
+            noticeEl.classList.add('hidden'); noticeEl.innerHTML = '';
+          }
+        }
+        toast(`Trade Lens: ${statusMode} (${validityScore}/100) · ${dataSource}`, statusMode === 'READY' ? 'emerald' : 'amber');
       } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = prevTxt; }
       }
@@ -4796,12 +4899,13 @@
       if (!selEl || !badgeEl) return;
       const ot = String(selEl.value || 'BUY LIMIT').toUpperCase();
       const isBuy = !ot.includes('SELL');
-      if (!badgeEl.textContent.startsWith('WAIT')) {
-        badgeEl.textContent = `READY · ${ot}`;
-        badgeEl.className = isBuy
-          ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
-          : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
-      }
+      const cur = badgeEl.textContent || '';
+      const prefixMatch = cur.match(/^(READY|WATCH|WAIT)(?: · \d+\/100)?/);
+      const prefix = prefixMatch ? prefixMatch[0] : 'READY';
+      badgeEl.textContent = `${prefix} · ${ot}`;
+      badgeEl.className = prefix.startsWith('READY')
+        ? (isBuy ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold' : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold')
+        : 'px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold';
     }
     document.getElementById('lensOrderSel')?.addEventListener('change', () => {
       syncLensOrderBadge();
