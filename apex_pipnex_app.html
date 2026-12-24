@@ -1734,7 +1734,10 @@
                 <select id="lensOrderSel" class="bg-[#09090d] border border-white/10 rounded-lg px-2 py-1 text-[11px] text-white font-semibold">
                   <option value="BUY LIMIT" selected>BUY LIMIT</option>
                   <option value="SELL LIMIT">SELL LIMIT</option>
-                  <option value="MARKET">MARKET</option>
+                  <option value="BUY STOP">BUY STOP</option>
+                  <option value="SELL STOP">SELL STOP</option>
+                  <option value="MARKET BUY">MARKET BUY</option>
+                  <option value="MARKET SELL">MARKET SELL</option>
                 </select>
               </div>
               <div class="flex gap-2">
@@ -1745,6 +1748,7 @@
                 <button id="lensStackBtn" type="button" class="px-3 py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 text-xs font-bold">5x Stack</button>
                 <button id="lensCopyBtn" type="button" class="px-3 py-2 rounded-xl bg-[#181822] border border-white/10 text-slate-300 text-xs font-semibold">Copy</button>
               </div>
+              <div id="lensExecNotice" class="hidden rounded-lg border border-amber-500/35 bg-amber-500/10 p-2 text-[11px] text-amber-200 space-y-1.5"></div>
             </div>
           </div>
 
@@ -3012,6 +3016,67 @@
     }
     window.refreshMt5Balance = refreshMt5Balance;
 
+    function resolveValidOrderType(isBuy, entryPrice, liveBid, liveAsk, tol = 0) {
+      const e = Number(entryPrice) || 0;
+      const bid = Number(liveBid) || 0;
+      const ask = Number(liveAsk) || 0;
+      const eps = Math.max(0, Number(tol) || 0);
+      if (isBuy) {
+        if (ask > 0 && e > 0) {
+          if (e < ask - eps) return 'BUY LIMIT';
+          if (e > ask + eps) return 'BUY STOP';
+          return 'MARKET BUY';
+        }
+        return 'BUY LIMIT';
+      } else {
+        if (bid > 0 && e > 0) {
+          if (e > bid + eps) return 'SELL LIMIT';
+          if (e < bid - eps) return 'SELL STOP';
+          return 'MARKET SELL';
+        }
+        return 'SELL LIMIT';
+      }
+    }
+
+    function validateOrderGeometry({ actionType, sym, entryNum, slNum, tpNum, bid, ask }) {
+      const isBuy = actionType.includes('BUY');
+      const isPending = actionType.includes('LIMIT') || actionType.includes('STOP');
+      if (ask > 0 && bid > 0 && entryNum > 0 && isPending) {
+        if (actionType === 'ORDER_TYPE_BUY_LIMIT' && entryNum >= ask) {
+          return { ok: false, code: 'BUY_LIMIT_ABOVE_ASK', msg: `BUY LIMIT ${entryNum} is above live ask ${ask} on ${sym}. Use MARKET BUY or BUY STOP.` };
+        }
+        if (actionType === 'ORDER_TYPE_SELL_LIMIT' && entryNum <= bid) {
+          return { ok: false, code: 'SELL_LIMIT_BELOW_BID', msg: `SELL LIMIT ${entryNum} is below live bid ${bid} on ${sym}. Use MARKET SELL or SELL STOP.` };
+        }
+        if (actionType === 'ORDER_TYPE_BUY_STOP' && entryNum <= ask) {
+          return { ok: false, code: 'BUY_STOP_BELOW_ASK', msg: `BUY STOP ${entryNum} is below live ask ${ask} on ${sym}. Use MARKET BUY or BUY LIMIT.` };
+        }
+        if (actionType === 'ORDER_TYPE_SELL_STOP' && entryNum >= bid) {
+          return { ok: false, code: 'SELL_STOP_ABOVE_BID', msg: `SELL STOP ${entryNum} is above live bid ${bid} on ${sym}. Use MARKET SELL or SELL LIMIT.` };
+        }
+      }
+      const refPrice = isPending && entryNum > 0 ? entryNum : (isBuy ? (ask || entryNum) : (bid || entryNum));
+      if (refPrice > 0) {
+        if (slNum > 0) {
+          if (isBuy && slNum >= refPrice) {
+            return { ok: false, code: 'INVALID_SL_BUY', msg: `BUY stop loss ${slNum} must be below ${isPending ? 'entry' : 'live ask'} ${refPrice} on ${sym}.` };
+          }
+          if (!isBuy && slNum <= refPrice) {
+            return { ok: false, code: 'INVALID_SL_SELL', msg: `SELL stop loss ${slNum} must be above ${isPending ? 'entry' : 'live bid'} ${refPrice} on ${sym}.` };
+          }
+        }
+        if (tpNum > 0) {
+          if (isBuy && tpNum <= refPrice) {
+            return { ok: false, code: 'INVALID_TP_BUY', msg: `BUY take profit ${tpNum} must be above ${isPending ? 'entry' : 'live ask'} ${refPrice} on ${sym}.` };
+          }
+          if (!isBuy && tpNum >= refPrice) {
+            return { ok: false, code: 'INVALID_TP_SELL', msg: `SELL take profit ${tpNum} must be below ${isPending ? 'entry' : 'live bid'} ${refPrice} on ${sym}.` };
+          }
+        }
+      }
+      return { ok: true, refPrice };
+    }
+
     async function sendMt5Order({ pair, orderType = 'MARKET BUY', entry = 'Live price', sl = '—', tp = '—', lots = 0.01, count = 1 }) {
       if (!state.mt5.connected) {
         toast('MT5 not connected — connect in Settings first', 'rose');
@@ -3025,7 +3090,10 @@
         }
         try {
           const sym = await resolveMetaSymbol(pair);
-          const ot = String(orderType || 'MARKET BUY').toUpperCase();
+          const ot = String(orderType || '').toUpperCase().trim();
+          if (!ot || ot.includes('WAIT') || ot.includes('NONE') || (!ot.includes('BUY') && !ot.includes('SELL'))) {
+            throw new Error(`Order type "${orderType || 'EMPTY'}" is not actionable — wait for a valid BUY or SELL setup.`);
+          }
           let actionType = ot.includes('SELL') ? 'ORDER_TYPE_SELL' : 'ORDER_TYPE_BUY';
           if (ot.includes('BUY LIMIT')) actionType = 'ORDER_TYPE_BUY_LIMIT';
           else if (ot.includes('SELL LIMIT')) actionType = 'ORDER_TYPE_SELL_LIMIT';
@@ -3052,17 +3120,11 @@
           const roundD = v => Number(Number(v).toFixed(digits));
           let finalAction = actionType;
           let entryNum = entryNumRaw > 0 ? roundD(entryNumRaw) : 0;
-          // Never silently convert a pending LIMIT/STOP order into a MARKET order at a different price
-          if (ask > 0 && bid > 0 && entryNum > 0) {
-            if (actionType === 'ORDER_TYPE_BUY_LIMIT' && entryNum >= ask) {
-              throw new Error(`BUY LIMIT ${entryNum} is already above live ask ${ask} on ${sym}. Wait for pullback or use Market BUY.`);
-            } else if (actionType === 'ORDER_TYPE_SELL_LIMIT' && entryNum <= bid) {
-              throw new Error(`SELL LIMIT ${entryNum} is already below live bid ${bid} on ${sym}. Wait for pullback or use Market SELL.`);
-            } else if (actionType === 'ORDER_TYPE_BUY_STOP' && entryNum <= ask) {
-              throw new Error(`BUY STOP ${entryNum} is already below live ask ${ask} on ${sym}. Use Market BUY instead.`);
-            } else if (actionType === 'ORDER_TYPE_SELL_STOP' && entryNum >= bid) {
-              throw new Error(`SELL STOP ${entryNum} is already above live bid ${bid} on ${sym}. Use Market SELL instead.`);
-            }
+          const slCheck = slNumRaw > 0 ? roundD(slNumRaw) : 0;
+          const tpCheck = tpNumRaw > 0 ? roundD(tpNumRaw) : 0;
+          const geom = validateOrderGeometry({ actionType: finalAction, sym, entryNum, slNum: slCheck, tpNum: tpCheck, bid, ask });
+          if (!geom.ok) {
+            throw new Error(geom.msg);
           }
           const payload = {
             actionType: finalAction,
@@ -3195,7 +3257,8 @@
             : 'mt5-otype-btn py-1.5 rounded-lg text-[11px] font-bold text-slate-300';
         });
         document.getElementById('mt5EntryLbl').textContent = `Entry (${state.autoOrderType})`;
-        document.getElementById('sendMt5OrderBtnTxt').textContent = `SEND ${state.autoOrderType} BUY`;
+        const _autoDir = (state.aiRecommendedOrderType || '').includes('SELL') ? 'SELL' : 'BUY';
+        document.getElementById('sendMt5OrderBtnTxt').textContent = state.autoOrderType === 'AI_AUTO' ? `SEND ${state.aiRecommendedOrderType || 'AI AUTO'}` : `SEND ${state.autoOrderType} ${_autoDir}`;
         drawAutoSmcChart();
       });
     });
@@ -3217,7 +3280,8 @@
       const entry = document.getElementById('mt5EntryInp')?.value || 'Live price';
       const sl = document.getElementById('mt5SlInp')?.value || '—';
       const tp = document.getElementById('mt5TpInp')?.value || '—';
-      const otype = state.autoOrderType === 'AI_AUTO' ? (state.aiRecommendedOrderType || 'MARKET BUY') : `${state.autoOrderType || 'MARKET'} BUY`;
+      const _autoDir = (state.aiRecommendedOrderType || '').includes('SELL') ? 'SELL' : 'BUY';
+      const otype = state.autoOrderType === 'AI_AUTO' ? (state.aiRecommendedOrderType || 'MARKET BUY') : `${state.autoOrderType || 'MARKET'} ${_autoDir}`;
       const log = document.getElementById('autoLogBox');
       const res = await sendMt5Order({ pair: sym, orderType: otype, entry, sl, tp, lots, count: state.autoTradeCount });
       if (res.ok) {
@@ -3890,9 +3954,14 @@
     document.getElementById('execResMt5Btn').addEventListener('click', async () => {
       if (!state.lastAnalysis) return;
       const a = state.lastAnalysis;
+      const rawOt = String(a.orderType || '').toUpperCase();
+      if (!rawOt || rawOt.includes('WAIT') || a.dir === 'WAIT') {
+        toast('Analysis says WAIT — no valid BUY/SELL order to execute yet', 'amber');
+        return;
+      }
       await sendMt5Order({
         pair: a.pair,
-        orderType: a.orderType || (a.bias?.toUpperCase().includes('BEAR') ? 'SELL' : 'BUY'),
+        orderType: rawOt,
         entry: a.entry,
         sl: a.sl,
         tp: a.tp1,
@@ -4500,9 +4569,17 @@
       const maxNum = parseFirstNumJs(maxE);
       const targetEntry = (minNum > 0 && maxNum > 0) ? ((minNum + maxNum) / 2).toString() : minE;
       const sl = document.getElementById('sotdSL')?.textContent || '—';
-      const tp = document.getElementById('sotdTP')?.textContent || '—';
-      const sotdDir = document.getElementById('sotdPair')?.dataset.dir || 'BUY';
-      const sotdType = `${sotdDir} LIMIT`;
+      const tp = (document.getElementById('sotdTP1')?.textContent || document.getElementById('sotdTP2')?.textContent || '—');
+      const sotdDir = String(document.getElementById('sotdPair')?.dataset.dir || '').toUpperCase();
+      if (sotdDir !== 'BUY' && sotdDir !== 'SELL') {
+        toast('Setup of the Day is in WAIT state — no valid BUY/SELL signal', 'amber');
+        return;
+      }
+      const livePx = Number(PAIRS[sym]?.price) || 0;
+      const entryN = parseFirstNumJs(targetEntry);
+      const sotdType = (entryN > 0 && livePx > 0)
+        ? resolveValidOrderType(sotdDir === 'BUY', entryN, livePx, livePx, livePx * 0.0003)
+        : `MARKET ${sotdDir}`;
       const res = await sendMt5Order({ pair: sym, orderType: sotdType, entry: targetEntry, sl, tp, lots, count: cnt });
       if (res.ok) {
         const tix = (res.data?.tickets || []).join(', ');
@@ -4550,6 +4627,20 @@
           return;
         }
         const dec = PAIRS[pair].dec;
+        let liveBid = px, liveAsk = px;
+        if (state.mt5.mode === 'metaapi' && state.mt5.connected && state.mt5.metaToken && state.mt5.metaAccountId) {
+          try {
+            const symQ = await resolveMetaSymbol(pair);
+            const prR = await fetch(`${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/symbols/${encodeURIComponent(symQ)}/current-price`, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } });
+            if (prR.ok) {
+              const pr = await prR.json().catch(() => ({}));
+              if (Number(pr.bid) > 0 && Number(pr.ask) > 0) {
+                liveBid = Number(pr.bid);
+                liveAsk = Number(pr.ask);
+              }
+            }
+          } catch (e) {}
+        }
         const stepsBox = document.getElementById('lensScanSteps');
         stepsBox.classList.remove('hidden');
         const chosenLensStrat = document.getElementById('lensStratSel')?.value || 'AI Auto-Pick';
@@ -4612,28 +4703,37 @@
             ? (px < eq ? `Bullish Discount (RSI ${rsi.toFixed(0)})` : `Bullish Premium — Wait Pullback (RSI ${rsi.toFixed(0)})`)
             : (px > eq ? `Bearish Premium (RSI ${rsi.toFixed(0)})` : `Bearish Discount — Wait Pullback (RSI ${rsi.toFixed(0)})`);
 
-          // Smart order-type choice: limit pullback into OB/FVG vs market in sweet spot
-          const distFromEma = Math.abs(px - ema20);
-          if (distFromEma <= atr * 0.35 && ((isBuy && px < eq) || (!isBuy && px > eq))) {
+          // Smart order-type choice anchored to live MT5 bid/ask (never label BUY LIMIT above ask or SELL LIMIT below bid)
+          const refLive = isBuy ? liveAsk : liveBid;
+          const distFromEma = Math.abs(refLive - ema20);
+          if (distFromEma <= atr * 0.35 && ((isBuy && refLive < eq) || (!isBuy && refLive > eq))) {
             orderLbl = isBuy ? 'MARKET BUY' : 'MARKET SELL';
-            e1 = px; e2 = px;
+            e1 = refLive; e2 = refLive;
           } else {
-            orderLbl = isBuy ? 'BUY LIMIT' : 'SELL LIMIT';
             e1 = isBuy ? Math.max(slw + atr * 0.25, ema20 - atr * 0.35) : Math.min(sh - atr * 0.25, ema20 + atr * 0.15);
             e2 = isBuy ? Math.max(e1 + atr * 0.15, ema20 - atr * 0.05) : Math.min(sh - atr * 0.1, ema20 + atr * 0.45);
+            const rawMid = (e1 + e2) / 2;
+            orderLbl = resolveValidOrderType(isBuy, rawMid, liveBid, liveAsk, atr * 0.15);
+            if (orderLbl.startsWith('MARKET')) {
+              e1 = refLive; e2 = refLive;
+            }
           }
           const midE = (e1 + e2) / 2;
-          sl = isBuy ? Math.min(midE - atr * 1.4, slw - atr * 0.2) : Math.max(midE + atr * 1.4, sh + atr * 0.2);
-          const risk = Math.max(atr * 0.8, Math.abs(midE - sl));
-          tp1 = isBuy ? midE + risk * 2.0 : midE - risk * 2.0;
-          tp2 = isBuy ? midE + risk * 3.0 : midE - risk * 3.0;
+          const effRef = orderLbl.startsWith('MARKET') ? refLive : midE;
+          sl = isBuy ? Math.min(effRef - atr * 1.4, slw - atr * 0.2) : Math.max(effRef + atr * 1.4, sh + atr * 0.2);
+          const risk = Math.max(atr * 0.8, Math.abs(effRef - sl));
+          tp1 = isBuy ? effRef + risk * 2.0 : effRef - risk * 2.0;
+          tp2 = isBuy ? effRef + risk * 3.0 : effRef - risk * 3.0;
         } else {
-          const midE = isBuy ? px - atr * 0.3 : px + atr * 0.3;
-          e1 = isBuy ? px - atr * 0.45 : px + atr * 0.15;
-          e2 = isBuy ? px - atr * 0.15 : px + atr * 0.45;
-          sl = isBuy ? midE - atr * 1.4 : midE + atr * 1.4;
-          tp1 = isBuy ? midE + atr * 2.8 : midE - atr * 2.8;
-          tp2 = isBuy ? midE + atr * 4.2 : midE - atr * 4.2;
+          const refLive = isBuy ? liveAsk : liveBid;
+          e1 = isBuy ? refLive - atr * 0.45 : refLive + atr * 0.15;
+          e2 = isBuy ? refLive - atr * 0.15 : refLive + atr * 0.45;
+          const midE = (e1 + e2) / 2;
+          orderLbl = resolveValidOrderType(isBuy, midE, liveBid, liveAsk, atr * 0.05);
+          const effRef = orderLbl.startsWith('MARKET') ? refLive : midE;
+          sl = isBuy ? effRef - atr * 1.4 : effRef + atr * 1.4;
+          tp1 = isBuy ? effRef + atr * 2.8 : effRef - atr * 2.8;
+          tp2 = isBuy ? effRef + atr * 4.2 : effRef - atr * 4.2;
         }
 
         // Evaluate best strategy when AI Auto-Pick is active (or show fallback note)
@@ -4682,10 +4782,31 @@
         const midCalc = (e1 + e2) / 2;
         const rrNum = Math.abs(midCalc - sl) > 0 ? (Math.abs(tp1 - midCalc) / Math.abs(midCalc - sl)) : 2.0;
         document.getElementById('lensRR').textContent = `1:${rrNum.toFixed(1)}`;
+        const noticeEl = document.getElementById('lensExecNotice');
+        if (noticeEl) { noticeEl.classList.add('hidden'); noticeEl.innerHTML = ''; }
         toast(`Trade Lens scan complete (${dataSource})`, 'emerald');
       } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = prevTxt; }
       }
+    });
+
+    function syncLensOrderBadge() {
+      const selEl = document.getElementById('lensOrderSel');
+      const badgeEl = document.getElementById('lensStatusBadge');
+      if (!selEl || !badgeEl) return;
+      const ot = String(selEl.value || 'BUY LIMIT').toUpperCase();
+      const isBuy = !ot.includes('SELL');
+      if (!badgeEl.textContent.startsWith('WAIT')) {
+        badgeEl.textContent = `READY · ${ot}`;
+        badgeEl.className = isBuy
+          ? 'px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold'
+          : 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+      }
+    }
+    document.getElementById('lensOrderSel')?.addEventListener('change', () => {
+      syncLensOrderBadge();
+      const n = document.getElementById('lensExecNotice');
+      if (n) { n.classList.add('hidden'); n.innerHTML = ''; }
     });
 
     async function executeLensMt5(count) {
@@ -4695,10 +4816,66 @@
       const sl = document.getElementById('lensSL')?.textContent || '—';
       const tp = document.getElementById('lensTP')?.textContent || '—';
       const lots = document.getElementById('lensLotInp')?.value || '0.01';
-      const orderType = document.getElementById('lensOrderSel')?.value || 'BUY LIMIT';
+      const selEl = document.getElementById('lensOrderSel');
+      const orderType = selEl?.value || 'BUY LIMIT';
+      const noticeEl = document.getElementById('lensExecNotice');
       if (entry === '—') {
         toast('Scan Chart with Apex Trade Lens first', 'rose');
         return;
+      }
+      if (noticeEl) { noticeEl.classList.add('hidden'); noticeEl.innerHTML = ''; }
+
+      // Pre-flight check on live bid/ask so price drift offers a 1-tap fix instead of a dead-end error
+      if (state.mt5.connected && state.mt5.mode === 'metaapi' && state.mt5.metaToken && state.mt5.metaAccountId) {
+        try {
+          const sym = await resolveMetaSymbol(pair);
+          const prR = await fetch(`${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/symbols/${encodeURIComponent(sym)}/current-price`, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } });
+          if (prR.ok) {
+            const pr = await prR.json().catch(() => ({}));
+            const bid = Number(pr.bid) || 0, ask = Number(pr.ask) || 0;
+            const entryNum = parseEntryTargetJs(entry);
+            const slNum = parseFirstNumJs(sl);
+            const tpNum = parseFirstNumJs(tp);
+            const ot = String(orderType).toUpperCase();
+            const isBuy = !ot.includes('SELL');
+            let actionType = isBuy ? 'ORDER_TYPE_BUY' : 'ORDER_TYPE_SELL';
+            if (ot.includes('BUY LIMIT')) actionType = 'ORDER_TYPE_BUY_LIMIT';
+            else if (ot.includes('SELL LIMIT')) actionType = 'ORDER_TYPE_SELL_LIMIT';
+            else if (ot.includes('BUY STOP')) actionType = 'ORDER_TYPE_BUY_STOP';
+            else if (ot.includes('SELL STOP')) actionType = 'ORDER_TYPE_SELL_STOP';
+
+            const geom = validateOrderGeometry({ actionType, sym, entryNum, slNum, tpNum, bid, ask });
+            if (!geom.ok && noticeEl) {
+              const dec = getPairDecimals(pair, ask || bid || entryNum || 100);
+              const marketType = isBuy ? 'MARKET BUY' : 'MARKET SELL';
+              const altPending = isBuy ? (entryNum >= ask ? 'BUY STOP' : 'BUY LIMIT') : (entryNum <= bid ? 'SELL STOP' : 'SELL LIMIT');
+              const livePxStr = (isBuy ? ask : bid).toFixed(dec);
+              const canMarket = (isBuy ? (slNum === 0 || slNum < ask) && (tpNum === 0 || tpNum > ask) : (slNum === 0 || slNum > bid) && (tpNum === 0 || tpNum < bid));
+              noticeEl.classList.remove('hidden');
+              noticeEl.innerHTML = `<div class="font-semibold text-amber-200">${escapeHtml(geom.msg)}</div>` +
+                `<div class="flex flex-wrap gap-1.5 pt-1">` +
+                (altPending !== ot && (altPending.includes('STOP') || altPending.includes('LIMIT'))
+                  ? `<button type="button" id="lensFixPendingBtn" class="px-2.5 py-1 rounded-md bg-violet-500/25 border border-violet-400/40 text-violet-100 font-bold text-[10px]">Switch to ${altPending} @ ${entryNum.toFixed(dec)}</button>` : '') +
+                (canMarket
+                  ? `<button type="button" id="lensFixMarketBtn" class="px-2.5 py-1 rounded-md bg-emerald-500/25 border border-emerald-400/40 text-emerald-100 font-bold text-[10px]">Use ${marketType} @ ${livePxStr}</button>` : '') +
+                `</div>`;
+              document.getElementById('lensFixPendingBtn')?.addEventListener('click', () => {
+                if (selEl) selEl.value = altPending;
+                syncLensOrderBadge();
+                noticeEl.classList.add('hidden');
+                executeLensMt5(count);
+              });
+              document.getElementById('lensFixMarketBtn')?.addEventListener('click', () => {
+                if (selEl) selEl.value = marketType;
+                syncLensOrderBadge();
+                noticeEl.classList.add('hidden');
+                executeLensMt5(count);
+              });
+              toast(`Price moved — tap a quick fix below Execute`, 'amber');
+              return;
+            }
+          }
+        } catch (e) {}
       }
       await sendMt5Order({ pair, orderType, entry, sl, tp, lots, count });
     }
@@ -5105,7 +5282,7 @@
         sl = zone ? (isSellBase ? Math.max(zone.top, swHi) + atr * 0.25 : Math.min(zone.bottom, swLo) - atr * 0.25) : (isSellBase ? entry + atr * 1.15 : entry - atr * 1.15);
         const r = Math.max(atr * 0.6, Math.abs(entry - sl));
         tp = isSellBase ? entry - r * 2.2 : entry + r * 2.2;
-        orderType = isSellBase ? 'SELL LIMIT' : 'BUY LIMIT';
+        orderType = resolveValidOrderType(!isSellBase, entry, px, px, atr * 0.1);
         score = (pois.hasValidZone ? 35 : 0) + (pois.hasSweep ? 25 : 0) + (cisdOk ? 25 : 0) + (failSwing ? 15 : 0);
         qualified = pois.hasValidZone && (pois.hasSweep || pois.hasBos) && (cisdOk || failSwing);
         reason = qualified ? `SMC confirmed: ${zone?.type || 'POI'} + ${pois.hasSweep ? 'Sweep' : 'BOS'}${cisdOk ? ' + CISD' : ''}` : `SMC waiting: ${!pois.hasValidZone ? 'no FVG/OB' : (!pois.hasSweep ? 'need Sweep/BOS' : 'need CISD')}`;
@@ -5169,7 +5346,7 @@
         sl = isSell ? Math.max(pool, last.h) + atr * 0.35 : Math.min(pool, last.l) - atr * 0.35;
         const r = Math.max(atr * 0.65, Math.abs(entry - sl));
         tp = isSell ? entry - r * 2.0 : entry + r * 2.0;
-        orderType = isSell ? 'SELL LIMIT' : 'BUY LIMIT';
+        orderType = resolveValidOrderType(!isSell, entry, px, px, atr * 0.1);
         score = ((bullSweep || bearSweep) ? 45 : 0) + (corrective ? 25 : 0) + (poiBehind ? 30 : 0);
         qualified = (bullSweep || bearSweep) && (corrective || poiBehind);
         reason = qualified ? `Sweep confirmed (${corrective ? 'corrective' : 'sharp'}${poiBehind ? ' + POI' : ''})` : `Sweep waiting: ${(bullSweep || bearSweep) ? 'need corrective/POI' : 'no rejection close inside'}`;
@@ -5228,7 +5405,7 @@
             sl = watchSell ? rng4h.high + atr * 0.75 : rng4h.low - atr * 0.75;
             const r = Math.abs(entry - sl);
             tp = watchSell ? entry - r * 2.0 : entry + r * 2.0;
-            orderType = watchSell ? 'SELL LIMIT' : 'BUY LIMIT';
+            orderType = resolveValidOrderType(!watchSell, entry, px, px, atr * 0.1);
             qualified = false; score = (brokeAbove || brokeBelow) ? 55 : 25;
             reason = (brokeAbove || brokeBelow) ? 'Closed outside 4H range — waiting close back inside' : `4H Range [${rng4h.low.toFixed(2)}–${rng4h.high.toFixed(2)}] watching`;
           }
@@ -5607,6 +5784,11 @@
     });
 
     window.execPulseSignal = async function(pair, dir, entry, sl, tp, count) {
+      const dUp = String(dir || '').toUpperCase();
+      if (dUp !== 'BUY' && dUp !== 'SELL') {
+        toast(`${pair} is currently WAIT — no valid BUY/SELL entry yet`, 'amber');
+        return;
+      }
       const lots = Math.max(0.01, Number(document.getElementById('pulseLotInp')?.value) || 0.01);
       const sig = (window._pulseSignalsCache || []).find(s => s.pair === pair);
       const finalSl = (sl && sl !== '—') ? sl : (sig && sig.sl != null ? sig.sl.toFixed(sig.dec || 2) : '—');
