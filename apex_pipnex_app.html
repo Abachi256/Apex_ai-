@@ -253,13 +253,16 @@
           <div class="flex flex-col gap-1">
             <label for="sotdPairSel" class="text-[10px] text-slate-400">Pair</label>
             <select id="sotdPairSel" class="bg-[#09090d] border border-white/15 rounded-lg px-2.5 py-1 text-sm font-extrabold text-white font-mono-num focus:outline-none focus:border-violet-500">
-              <option value="XAUUSD" selected>XAUUSD</option>
+              <option value="XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="XAGUSD">XAGUSD (Silver)</option>
               <option value="BTCUSD">BTCUSD</option>
               <option value="ETHUSD">ETHUSD</option>
-              <option value="SOLUSD">SOLUSD</option>
+              <option value="SOLUSD">SOLUSD (Solana)</option>
               <option value="EURUSD">EURUSD</option>
               <option value="GBPUSD">GBPUSD</option>
               <option value="USDJPY">USDJPY</option>
+              <option value="US100">US100 (Nasdaq)</option>
+              <option value="US500">US500 (S&amp;P 500)</option>
             </select>
             <span id="sotdPair" class="hidden">XAUUSD</span>
           </div>
@@ -465,11 +468,17 @@
       <div class="px-card p-3 flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-1.5">
           <select id="autoSymbolSel" class="bg-[#181820] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white font-mono-num">
-            <option value="BTCUSD" selected>BTCUSD</option>
-            <option value="ETHUSD">ETHUSD</option>
-            <option value="XAUUSD">XAUUSD</option>
-            <option value="EURUSD">EURUSD</option>
-          </select>
+              <option value="XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="XAGUSD">XAGUSD (Silver)</option>
+              <option value="BTCUSD">BTCUSD</option>
+              <option value="ETHUSD">ETHUSD</option>
+              <option value="SOLUSD">SOLUSD (Solana)</option>
+              <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+              <option value="USDJPY">USDJPY</option>
+              <option value="US100">US100 (Nasdaq)</option>
+              <option value="US500">US500 (S&amp;P 500)</option>
+            </select>
           <select id="autoTfSel" class="bg-[#181820] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-200">
             <option value="5m">5 Min</option>
             <option value="15m" selected>15 Min</option>
@@ -885,10 +894,16 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-2">
             <select id="chartPairSel" class="bg-[#181820] border border-white/10 rounded-xl px-3 py-1.5 text-white font-mono-num text-xs">
+              <option value="XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="XAGUSD">XAGUSD (Silver)</option>
               <option value="BTCUSD">BTCUSD (24/7)</option>
               <option value="ETHUSD">ETHUSD (24/7)</option>
-              <option value="XAUUSD">XAUUSD</option>
+              <option value="SOLUSD">SOLUSD (Solana 24/7)</option>
               <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+              <option value="USDJPY">USDJPY</option>
+              <option value="US100">US100 (Nasdaq)</option>
+              <option value="US500">US500 (S&amp;P 500)</option>
             </select>
             <span id="chartLivePrice" class="font-mono-num font-bold text-emerald-400">--</span>
           </div>
@@ -979,20 +994,17 @@
             <div class="text-[11px] font-bold text-slate-300">Chart Details (Optional)</div>
             <div class="grid grid-cols-2 gap-2">
               <select id="singlePairSel" class="bg-[#09090d] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white font-semibold">
-                <option value="XAUUSD">XAUUSD</option>
-                <option value="BTCUSD" selected>BTCUSD</option>
-                <option value="EURUSD">EURUSD</option>
-                <option value="GBPUSD">GBPUSD</option>
-                <option value="USDJPY">USDJPY</option>
-                <option value="AUDUSD">AUDUSD</option>
-                <option value="USDCAD">USDCAD</option>
-                <option value="USDCHF">USDCHF</option>
-                <option value="NZDUSD">NZDUSD</option>
-                <option value="EURGBP">EURGBP</option>
-                <option value="EURJPY">EURJPY</option>
-                <option value="GBPJPY">GBPJPY</option>
-                <option value="ETHUSD">ETHUSD</option>
-              </select>
+              <option value="XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="XAGUSD">XAGUSD (Silver)</option>
+              <option value="BTCUSD">BTCUSD</option>
+              <option value="ETHUSD">ETHUSD</option>
+              <option value="SOLUSD">SOLUSD (Solana)</option>
+              <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+              <option value="USDJPY">USDJPY</option>
+              <option value="US100">US100 (Nasdaq)</option>
+              <option value="US500">US500 (S&amp;P 500)</option>
+            </select>
               <select id="singleTfSel" class="bg-[#09090d] border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white font-semibold">
                 <option value="M5">M5</option>
                 <option value="M15">M15</option>
@@ -1053,20 +1065,17 @@
             <label class="block text-xs font-bold text-white">Trading Pair</label>
             <div class="flex items-center gap-2">
               <select id="mtfPairSel" class="flex-1 bg-[#09090d] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold">
-                <option value="XAUUSD" selected>XAUUSD</option>
-                <option value="EURUSD">EURUSD</option>
-                <option value="GBPUSD">GBPUSD</option>
-                <option value="USDJPY">USDJPY</option>
-                <option value="AUDUSD">AUDUSD</option>
-                <option value="USDCAD">USDCAD</option>
-                <option value="USDCHF">USDCHF</option>
-                <option value="NZDUSD">NZDUSD</option>
-                <option value="EURGBP">EURGBP</option>
-                <option value="EURJPY">EURJPY</option>
-                <option value="GBPJPY">GBPJPY</option>
-                <option value="BTCUSD">BTCUSD</option>
-                <option value="ETHUSD">ETHUSD</option>
-              </select>
+              <option value="XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="XAGUSD">XAGUSD (Silver)</option>
+              <option value="BTCUSD">BTCUSD</option>
+              <option value="ETHUSD">ETHUSD</option>
+              <option value="SOLUSD">SOLUSD (Solana)</option>
+              <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+              <option value="USDJPY">USDJPY</option>
+              <option value="US100">US100 (Nasdaq)</option>
+              <option value="US500">US500 (S&amp;P 500)</option>
+            </select>
               <span class="text-xs text-slate-400">or</span>
               <input id="mtfCustomSym" type="text" placeholder="Enter custom symbol" class="flex-1 bg-[#09090d] border border-white/10 rounded-xl px-3 py-2 text-xs text-white uppercase font-mono-num" />
             </div>
@@ -1681,10 +1690,16 @@
           </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <select id="lensPairSel" class="bg-[#181820] border border-white/10 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white font-mono-num">
+              <option value="OANDA:XAUUSD" selected>XAUUSD (Gold)</option>
+              <option value="OANDA:XAGUSD">XAGUSD (Silver)</option>
               <option value="BINANCE:BTCUSDT">BTCUSD</option>
-              <option value="OANDA:XAUUSD">XAUUSD</option>
-              <option value="OANDA:GBPUSD">GBPUSD</option>
+              <option value="BINANCE:ETHUSDT">ETHUSD</option>
+              <option value="BINANCE:SOLUSDT">SOLUSD (Solana)</option>
               <option value="OANDA:EURUSD">EURUSD</option>
+              <option value="OANDA:GBPUSD">GBPUSD</option>
+              <option value="OANDA:USDJPY">USDJPY</option>
+              <option value="OANDA:NAS100USD">US100 (Nasdaq)</option>
+              <option value="OANDA:SPX500USD">US500 (S&amp;P 500)</option>
             </select>
             <select id="lensTfSel" class="bg-[#181820] border border-white/10 rounded-xl px-2 py-1.5 text-xs text-slate-200">
               <option value="15">15m</option>
@@ -1845,13 +1860,16 @@
 
   <script>
     const PAIRS = {
-      BTCUSD: { binance: 'BTCUSDT', price: null, chg: 0.00, dec: 1, crypto: true },
-      ETHUSD: { binance: 'ETHUSDT', price: null, chg: 0.00, dec: 2, crypto: true },
-      SOLUSD: { binance: 'SOLUSDT', price: null, chg: 0.00, dec: 2, crypto: true },
-      XAUUSD: { binance: null, price: null, chg: 0.00, dec: 2, crypto: false, source: 'mt5' },
-      EURUSD: { binance: null, price: null, chg: 0.00, dec: 5, crypto: false },
-      GBPUSD: { binance: null, price: null, chg: 0.00, dec: 5, crypto: false },
-      USDJPY: { binance: null, price: null, chg: 0.00, dec: 3, crypto: false }
+      XAUUSD: { binance: null, price: null, chg: 0.00, dec: 2, crypto: false, source: 'mt5', label: 'XAUUSD (Gold)' },
+      XAGUSD: { binance: null, price: null, chg: 0.00, dec: 3, crypto: false, source: 'mt5', label: 'XAGUSD (Silver)' },
+      BTCUSD: { binance: 'BTCUSDT', price: null, chg: 0.00, dec: 1, crypto: true, label: 'BTCUSD' },
+      ETHUSD: { binance: 'ETHUSDT', price: null, chg: 0.00, dec: 2, crypto: true, label: 'ETHUSD' },
+      SOLUSD: { binance: 'SOLUSDT', price: null, chg: 0.00, dec: 2, crypto: true, label: 'SOLUSD (Solana)' },
+      EURUSD: { binance: null, price: null, chg: 0.00, dec: 5, crypto: false, label: 'EURUSD' },
+      GBPUSD: { binance: null, price: null, chg: 0.00, dec: 5, crypto: false, label: 'GBPUSD' },
+      USDJPY: { binance: null, price: null, chg: 0.00, dec: 3, crypto: false, label: 'USDJPY' },
+      US100:  { binance: null, price: null, chg: 0.00, dec: 1, crypto: false, source: 'mt5', label: 'US100 (Nasdaq)' },
+      US500:  { binance: null, price: null, chg: 0.00, dec: 1, crypto: false, source: 'mt5', label: 'US500 (S&P 500)' }
     };
 
     // Strictly focused on major USD/Gold catalysts: PPI, CPI, GDP, FOMC, NFP
@@ -1937,7 +1955,7 @@
     }
 
     function renderPulse() {
-      const keys = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY'];
+      const keys = ['XAUUSD', 'XAGUSD', 'BTCUSD', 'ETHUSD', 'SOLUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'US100', 'US500'];
       const row = document.getElementById('marketPulseRow');
       if (!row) return;
       if (!row.querySelector('.pulse-marquee-track')) {
@@ -2333,7 +2351,7 @@
       if (!box) return;
       const sym = document.getElementById('autoSymbolSel').value;
       const tfRaw = document.getElementById('autoTfSel').value || '15m';
-      const tvSym = sym === 'BTCUSD' ? 'BINANCE:BTCUSDT' : sym === 'ETHUSD' ? 'BINANCE:ETHUSDT' : sym === 'XAUUSD' ? 'OANDA:XAUUSD' : 'OANDA:EURUSD';
+      const tvMap = { BTCUSD: 'BINANCE:BTCUSDT', ETHUSD: 'BINANCE:ETHUSDT', SOLUSD: 'BINANCE:SOLUSDT', XAUUSD: 'OANDA:XAUUSD', XAGUSD: 'OANDA:XAGUSD', EURUSD: 'OANDA:EURUSD', GBPUSD: 'OANDA:GBPUSD', USDJPY: 'OANDA:USDJPY', US100: 'OANDA:NAS100USD', US500: 'OANDA:SPX500USD' }; const tvSym = tvMap[sym] || 'OANDA:XAUUSD';
       const tvTf = tfRaw === '5m' ? '5' : tfRaw === '1h' ? '60' : tfRaw === '4h' ? '240' : '15';
       const key = `${tvSym}_${tvTf}`;
       if (!force && state.lastAutoTvKey === key && box.querySelector('iframe')) return;
@@ -2880,6 +2898,19 @@
       const list = Array.isArray(window._metaSymbolsCache) ? window._metaSymbolsCache : [];
       if (!list.length) return clean;
       const upList = list.map(s => ({ raw: s, up: String(s).toUpperCase() }));
+      const aliases = {
+        US100: ['USTEC', 'US100', 'NAS100', 'NDX', 'NASDAQ'],
+        NASDAQ: ['USTEC', 'US100', 'NAS100', 'NDX'],
+        US500: ['US500', 'SPX500', 'SP500', 'SPX'],
+        XAGUSD: ['XAGUSD', 'SILVER'],
+        SILVER: ['XAGUSD', 'SILVER'],
+        SOLANAUSD: ['SOLUSD']
+      };
+      const exactTargets = aliases[clean] || [clean];
+      for (const t of exactTargets) {
+        const hit = upList.find(x => x.up === t || x.up === t + 'M' || x.up === t + 'C' || x.up === t + 'Z' || x.up === t + '.A' || x.up === t + 'PRO');
+        if (hit && !/247|WEEKEND|WKD|TEST|OLD/.test(hit.up)) return hit.raw;
+      }
       const exact = upList.find(x => x.up === clean);
       if (exact) return exact.raw;
       // Exclude synthetic/24-7/weekend symbols (e.g. XAUUSD247m) and USDT/USDC variants when asking for USD (e.g. BTCUSDTm)
@@ -2912,7 +2943,7 @@
     async function refreshMetaApiQuotes() {
       if (state.mt5.mode !== 'metaapi' || !state.mt5.connected || !state.mt5.metaToken || !state.mt5.metaAccountId) return;
       const base = `${metaApiBase(state.mt5.metaRegion)}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}`;
-      const syms = ['XAUUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD'];
+      const syms = ['XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD', 'ETHUSD', 'SOLUSD', 'US100', 'US500'];
       await Promise.all(syms.map(async pair => {
         try {
           const sym = await resolveMetaSymbol(pair);
@@ -4626,7 +4657,7 @@
       try {
         const tvSym = document.getElementById('lensPairSel').value;
         const tfSel = document.getElementById('lensTfSel')?.value || '15';
-        const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
+        const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('ETH') ? 'ETHUSD' : tvSym.includes('SOL') ? 'SOLUSD' : tvSym.includes('XAU') ? 'XAUUSD' : tvSym.includes('XAG') ? 'XAGUSD' : tvSym.includes('GBP') ? 'GBPUSD' : tvSym.includes('JPY') ? 'USDJPY' : (tvSym.includes('NAS100') || tvSym.includes('US100') || tvSym.includes('USTEC')) ? 'US100' : (tvSym.includes('SPX') || tvSym.includes('US500')) ? 'US500' : 'EURUSD';
         if (!(PAIRS[pair]?.price > 0) && state.mt5.mode === 'metaapi' && state.mt5.connected) {
           await refreshMetaApiQuotes();
         }
@@ -4664,11 +4695,12 @@
         const tfMap = { '5': '5m', '15': '15m', '60': '1h', '240': '4h' };
         const mTf = tfMap[tfSel] || '15m';
 
-        if (pair === 'BTCUSD') {
+        if (PAIRS[pair]?.binance) {
+          const bSym = PAIRS[pair].binance;
           const [rMain, rH1, rH4] = await Promise.all([
-            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${mTf}&limit=60`).catch(() => null),
-            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=60`).catch(() => null),
-            fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=40`).catch(() => null)
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${bSym}&interval=${mTf}&limit=60`).catch(() => null),
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${bSym}&interval=1h&limit=60`).catch(() => null),
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${bSym}&interval=4h&limit=40`).catch(() => null)
           ]);
           const mapBin = kl => kl.map(c => ({ t: +c[0], o: +c[1], h: +c[2], l: +c[3], c: +c[4] }));
           if (rMain && rMain.ok) {
@@ -4924,7 +4956,7 @@
 
     async function executeLensMt5(count) {
       const tvSym = document.getElementById('lensPairSel').value;
-      const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('XAU') ? 'XAUUSD' : 'EURUSD';
+      const pair = tvSym.includes('BTC') ? 'BTCUSD' : tvSym.includes('ETH') ? 'ETHUSD' : tvSym.includes('SOL') ? 'SOLUSD' : tvSym.includes('XAU') ? 'XAUUSD' : tvSym.includes('XAG') ? 'XAGUSD' : tvSym.includes('GBP') ? 'GBPUSD' : tvSym.includes('JPY') ? 'USDJPY' : (tvSym.includes('NAS100') || tvSym.includes('US100') || tvSym.includes('USTEC')) ? 'US100' : (tvSym.includes('SPX') || tvSym.includes('US500')) ? 'US500' : 'EURUSD';
       const entry = document.getElementById('lensEntry')?.textContent || '—';
       const sl = document.getElementById('lensSL')?.textContent || '—';
       const tp = document.getElementById('lensTP')?.textContent || '—';
@@ -5684,9 +5716,10 @@
     async function fetchPulseM15Metrics() {
       const cryptoMap = [
         { pair: 'BTCUSD', sym: 'BTCUSDT' },
-        { pair: 'ETHUSD', sym: 'ETHUSDT' }
+        { pair: 'ETHUSD', sym: 'ETHUSDT' },
+        { pair: 'SOLUSD', sym: 'SOLUSDT' }
       ];
-      const metaMap = ['XAUUSD', 'EURUSD', 'USDJPY'];
+      const metaMap = ['XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'US100', 'US500'];
       if (!state.pulseSwingMetrics) state.pulseSwingMetrics = {};
 
       await Promise.all(cryptoMap.map(async item => {
