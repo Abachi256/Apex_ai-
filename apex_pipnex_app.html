@@ -249,10 +249,19 @@
         </div>
         <div id="sotdMeta" class="text-[11px] text-slate-400">Generated today &middot; AI Engine: Apex AI V6.0</div>
 
-        <div class="px-inner p-3 flex items-center justify-between">
-          <div>
-            <div class="text-[10px] text-slate-400">Pair</div>
-            <div id="sotdPair" class="text-base font-extrabold text-white font-mono-num">BTCUSD</div>
+        <div class="px-inner p-3 flex items-center justify-between gap-2">
+          <div class="flex flex-col gap-1">
+            <label for="sotdPairSel" class="text-[10px] text-slate-400">Pair</label>
+            <select id="sotdPairSel" class="bg-[#09090d] border border-white/15 rounded-lg px-2.5 py-1 text-sm font-extrabold text-white font-mono-num focus:outline-none focus:border-violet-500">
+              <option value="XAUUSD" selected>XAUUSD</option>
+              <option value="BTCUSD">BTCUSD</option>
+              <option value="ETHUSD">ETHUSD</option>
+              <option value="SOLUSD">SOLUSD</option>
+              <option value="EURUSD">EURUSD</option>
+              <option value="GBPUSD">GBPUSD</option>
+              <option value="USDJPY">USDJPY</option>
+            </select>
+            <span id="sotdPair" class="hidden">XAUUSD</span>
           </div>
           <span id="sotdDirBadge" class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1">
             <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
@@ -1199,10 +1208,10 @@
               <div id="resLtfValid" class="text-sm font-bold text-emerald-400">Yes</div>
             </div>
             <div class="px-inner p-3 text-center space-y-1.5">
-              <div class="text-[10px] text-slate-400 uppercase tracking-wider">Confidence</div>
-              <div id="resConfVal" class="text-sm font-bold text-violet-300 font-mono-num">88%</div>
+              <div class="text-[10px] text-slate-400 uppercase tracking-wider">Checklist</div>
+              <div id="resConfVal" class="text-sm font-bold text-violet-300 font-mono-num">—</div>
               <div class="w-full h-1.5 rounded-full bg-[#1f1f2b] overflow-hidden">
-                <div id="resConfBar" class="h-full bg-violet-500 rounded-full" style="width: 88%"></div>
+                <div id="resConfBar" class="h-full bg-violet-500 rounded-full" style="width: 0%"></div>
               </div>
             </div>
             <div class="px-inner p-3 text-center space-y-1">
@@ -1982,9 +1991,10 @@
     }
 
     function updateSignalOfDay() {
-      const sym = 'XAUUSD';
-      const p = PAIRS.XAUUSD || PAIRS.BTCUSD;
-      const m = state.pulseLiveMetrics?.XAUUSD;
+      const selEl = document.getElementById('sotdPairSel');
+      const sym = (selEl && PAIRS[selEl.value]) ? selEl.value : 'XAUUSD';
+      const p = PAIRS[sym] || PAIRS.XAUUSD || PAIRS.BTCUSD;
+      const m = state.pulseLiveMetrics?.[sym];
       const dec = p.dec;
       const px = m ? m.entry : Number(p.price);
       const elPair = document.getElementById('sotdPair');
@@ -1994,13 +2004,13 @@
         const confBadge = document.getElementById('sotdConfBadge');
         if (confBadge) {
           confBadge.className = 'px-2.5 py-0.5 rounded-full border text-[10px] font-bold shrink-0 bg-amber-500/15 border-amber-500/30 text-amber-300';
-          confBadge.textContent = state.mt5.connected ? 'Fetching XAUUSD...' : 'Connect MT5';
+          confBadge.textContent = state.mt5.connected ? `Fetching ${sym}...` : 'Connect MT5';
         }
         const metaEl = document.getElementById('sotdMeta');
-        if (metaEl) metaEl.textContent = state.mt5.connected ? 'Waiting for live XAUUSD quote from MetaApi...' : 'Connect MetaApi Cloud in Settings for live XAUUSD Signal of the Day.';
+        if (metaEl) metaEl.textContent = state.mt5.connected ? `Waiting for live ${sym} quote from MetaApi...` : `Connect MetaApi Cloud in Settings for live ${sym} Signal of the Day.`;
         return;
       }
-      const swX = state.pulseSwingMetrics?.XAUUSD;
+      const swX = state.pulseSwingMetrics?.[sym];
       const hasH4 = Boolean(swX && swX.live) || (m && m.h4Aligned !== null && m.h4Aligned !== undefined);
       const h4Ok = m && m.h4Aligned !== null && m.h4Aligned !== undefined ? m.h4Aligned : (swX && m ? swX.dir === m.dir : null);
       const h1Ok = m ? m.h1Aligned !== false : false;
@@ -2058,8 +2068,8 @@
       document.getElementById('sotdTP1').textContent = `${tp1.toFixed(dec)} (+$${tp1Usd.toFixed(2)})`;
       document.getElementById('sotdTP2').textContent = `${tp2.toFixed(dec)} (+$${tp2Usd.toFixed(2)})`;
       document.getElementById('sotdMeta').textContent = m
-        ? `Live XAUUSD H1+M15 · ${m.factors.join(' · ')} · R:R 1:2.0 / 1:3.0`
-        : `Live XAUUSD Quote (${px.toFixed(dec)}) · ATR-scaled zone · R:R 1:2.0 / 1:3.0`;
+        ? `Live ${sym} H1+M15 · ${m.factors.join(' · ')} · R:R 1:2.0 / 1:3.0`
+        : `Live ${sym} Quote (${px.toFixed(dec)}) · ATR-scaled zone · R:R 1:2.0 / 1:3.0`;
     }
 
     function fmtCountdown(ms) {
@@ -3635,7 +3645,7 @@
       document.getElementById('snapCharts').textContent = state.charts;
       document.getElementById('snapSignals').textContent = state.signals;
       document.getElementById('snapAnalyses').textContent = state.analyses;
-      document.getElementById('snapConf').textContent = res.confidence + '%';
+      document.getElementById('snapConf').textContent = res.checklistLabel || `${res.confluences ? res.confluences.length : 0}/4`;
 
       document.getElementById('singleUploadPanel').classList.add('hidden');
       document.getElementById('mtfUploadPanel').classList.add('hidden');
@@ -3651,8 +3661,10 @@
 
       document.getElementById('resMtfAlign').textContent = res.mtfAlign;
       document.getElementById('resLtfValid').textContent = res.ltfValid;
-      document.getElementById('resConfVal').textContent = res.confidence + '%';
-      document.getElementById('resConfBar').style.width = res.confidence + '%';
+      const _chkLbl = res.checklistLabel || `${res.confluences ? res.confluences.length : 0}/4`;
+      const _chkPct = res.checklistTotal > 0 ? Math.round((res.checklistPassed / res.checklistTotal) * 100) : Math.min(100, (res.confluences ? res.confluences.length : 0) * 25);
+      document.getElementById('resConfVal').textContent = _chkLbl;
+      document.getElementById('resConfBar').style.width = _chkPct + '%';
 
       document.getElementById('resConfCountPill').textContent = `${res.confluences.length}/4 Confirmations`;
       document.getElementById('resConfluenceList').innerHTML = res.confluences.map(c => `
@@ -3905,13 +3917,10 @@
                 tp1: validGeom ? tp1Num.toFixed(dec) : fallback.tp1,
                 tp2: validGeom && Number.isFinite(tp2Num) ? tp2Num.toFixed(dec) : fallback.tp2,
                 rr: rrCalc,
-                confidence: validGeom ? (() => {
-                  const confList = Array.isArray(p.confluences) ? p.confluences.length : 0;
-                  const hasNums = (eNum > 0 && slNum > 0 && tp1Num > 0) ? 1 : 0;
-                  const htfOk = String(p.mtfAlign || '').toUpperCase().includes('ALIGN') ? 1 : 0;
-                  // Transparent structural alignment score (NOT a fake win-rate promise)
-                  return Math.min(100, Math.round((Math.min(4, confList) / 4) * 60 + hasNums * 25 + htfOk * 15));
-                })() : 0,
+                confidence: 0,
+                checklistPassed: validGeom ? (Math.min(4, Array.isArray(p.confluences) ? p.confluences.length : 0) + ((eNum > 0 && slNum > 0 && tp1Num > 0) ? 1 : 0) + (String(p.mtfAlign || '').toUpperCase().includes('ALIGN') ? 1 : 0)) : 0,
+                checklistTotal: 6,
+                checklistLabel: validGeom ? `${Math.min(4, Array.isArray(p.confluences) ? p.confluences.length : 0) + ((eNum > 0 && slNum > 0 && tp1Num > 0) ? 1 : 0) + (String(p.mtfAlign || '').toUpperCase().includes('ALIGN') ? 1 : 0)}/6 Checks` : 'WAIT (Invalid)',
                 confluences: Array.isArray(p.confluences) && p.confluences.length ? p.confluences.slice(0, 4) : fallback.confluences,
                 reasoning: p.reasoning || fallback.reasoning,
                 tfNotes: isMtf ? [
@@ -5881,6 +5890,22 @@
     });
     document.getElementById('pulseLotInp')?.addEventListener('input', renderPulseSignals);
     document.getElementById('sotdLotInp')?.addEventListener('input', updateSignalOfDay);
+    (function initSotdPairSel() {
+      const sel = document.getElementById('sotdPairSel');
+      if (!sel) return;
+      try {
+        const saved = localStorage.getItem('apex_sotd_pair');
+        if (saved && PAIRS[saved]) sel.value = saved;
+      } catch (e) {}
+      sel.addEventListener('change', async () => {
+        try { localStorage.setItem('apex_sotd_pair', sel.value); } catch (e) {}
+        updateSignalOfDay();
+        if (!state.pulseLiveMetrics?.[sel.value] && typeof fetchPulseM15Metrics === 'function') {
+          await fetchPulseM15Metrics();
+          updateSignalOfDay();
+        }
+      });
+    })();
     document.getElementById('refreshPulseBtn')?.addEventListener('click', async () => {
       await fetchLiveMarketData();
       renderPulseSignals();
