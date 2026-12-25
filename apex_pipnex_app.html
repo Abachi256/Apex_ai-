@@ -2263,7 +2263,7 @@
       const hasH4 = Boolean(swX && swX.live) || (m && m.h4Aligned !== null && m.h4Aligned !== undefined);
       const h4Ok = m && m.h4Aligned !== null && m.h4Aligned !== undefined ? m.h4Aligned : (swX && m ? swX.dir === m.dir : null);
       const h1Ok = m ? m.h1Aligned !== false : false;
-      const mtfAligned = Boolean(m && m.live && h1Ok && h4Ok === true);
+      const mtfAligned = Boolean(m && m.live && h1Ok && h4Ok === true && (m.adx == null || m.adx >= 18));
 
       const isBuy = m ? (m.dir === 'BUY') : ((Number(p.chg) || 0) >= 0);
       const rawAtr = (m && m.sl > 0 && m.entry > 0) ? Math.abs(m.sl - m.entry) / 1.35 : px * 0.0022;
@@ -2288,11 +2288,17 @@
           dirBadge.innerHTML = `<i data-lucide="${isBuy ? 'trending-up' : 'trending-down'}" class="w-3.5 h-3.5"></i><span>${isBuy ? 'BUY' : 'SELL'}</span>`;
         }
       }
+      const _lotCheck = Math.max(0.01, Number(document.getElementById('sotdLotInp')?.value) || 0.01);
+      const _slCheck = calcDollarDelta(sym, px, sl, _lotCheck);
+      const _tp1Check = calcDollarDelta(sym, px, tp1, _lotCheck);
+      const _sizeWarn = _tp1Check < 0.50
+        ? ` ⚠️ Tiny TP1 ($${_tp1Check.toFixed(2)} at ${_lotCheck} lot) — raise lot size so spread doesn't eat profit.`
+        : (_slCheck > 5.00 ? ` ⚠️ Heavy SL risk (-$${_slCheck.toFixed(2)} at ${_lotCheck} lot) — consider Cent mode or smaller pair.` : '');
       const sotdAnaEl = document.getElementById('sotdAnalysisText');
       if (sotdAnaEl && m && m.live) {
         sotdAnaEl.textContent = mtfAligned
-          ? `H4 + H1 + M15 aligned ${isBuy ? 'BULLISH' : 'BEARISH'} (Confluence Score ${m.conf}/100, NOT a guaranteed win rate). Safe TP1 sits just before opposing swing liquidity (${tp1.toFixed(dec)}). Move SL to Break-Even once TP1 or +1.0R hits.`
-          : `WAIT (Potential ${isBuy ? 'BUY' : 'SELL'} levels shown below) — Timeframes disagree (H4 ${h4Ok === false ? 'conflicts' : (hasH4 ? 'aligned' : 'loading')} • H1 ${h1Ok ? 'aligned' : 'conflicts'}). Do not force an entry until H4, H1, and M15 align ${isBuy ? 'BULLISH' : 'BEARISH'}.`;
+          ? `H4 + H1 + M15 aligned ${isBuy ? 'BULLISH' : 'BEARISH'} (Confluence Score ${m.conf}/100, NOT a guaranteed win rate). H1-sized TP1 sits at ${tp1.toFixed(dec)}. Move SL to Break-Even once +1.0R hits.${_sizeWarn}`
+          : `WAIT (Potential ${isBuy ? 'BUY' : 'SELL'} levels shown below) — ${m.adx != null && m.adx < 18 ? `Low volatility (ADX ${m.adx})` : `Timeframes disagree (H4 ${h4Ok === false ? 'conflicts' : (hasH4 ? 'aligned' : 'loading')} • H1 ${h1Ok ? 'aligned' : 'conflicts'})`}. Do not force an entry until H4, H1, and M15 align ${isBuy ? 'BULLISH' : 'BEARISH'}.${_sizeWarn}`;
       }
 
       const confBadge = document.getElementById('sotdConfBadge');
@@ -5715,7 +5721,11 @@
       for (let i = Math.max(1, n - 14); i < n; i++) {
         aSum += Math.max(his[i] - los[i], Math.abs(his[i] - cls[i - 1]), Math.abs(los[i] - cls[i - 1]));
       }
-      const atr = Math.min(Math.max(aSum / 14, px * 0.0008), px * 0.015);
+      const _ep = String(opts.pair || '').toUpperCase();
+      const _isCry = _ep.includes('BTC') || _ep.includes('ETH') || _ep.includes('SOL');
+      const _isFx = _ep.includes('EUR') || _ep.includes('GBP') || _ep.includes('JPY');
+      const _minAtrPct = _isCry ? 0.0065 : (_isFx ? 0.0020 : 0.0030);
+      const atr = Math.min(Math.max(aSum / 14, px * _minAtrPct), px * 0.028);
       const last = cs[n - 1];
       const prev = cs[n - 2];
       const win25 = cs.slice(-25, -2);
@@ -5929,31 +5939,41 @@
         h4Aligned = (h4Bull === isBuy);
       }
 
-      let atrSum = 0;
-      for (let i = Math.max(1, kl15.length - 14); i < kl15.length; i++) {
-        atrSum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
-      }
-      const isEth = String(pairName).includes('ETH');
-      const minAtrPct = isEth ? 0.0025 : 0.0008;
-      const maxAtrPct = isEth ? 0.018 : 0.008;
-      const atr = Math.min(Math.max(atrSum / 14, px * minAtrPct), px * maxAtrPct);
+      const pUp = String(pairName || '').toUpperCase();
+      const isCryptoAsset = pUp.includes('BTC') || pUp.includes('ETH') || pUp.includes('SOL');
+      const isMetalOrIdx = pUp.includes('XAU') || pUp.includes('XAG') || pUp.includes('US100') || pUp.includes('US500');
+      const minSlPct = isCryptoAsset ? 0.009 : (isMetalOrIdx ? 0.0035 : 0.0025);
+      const maxSlPct = isCryptoAsset ? 0.045 : (isMetalOrIdx ? 0.018 : 0.012);
 
-      // Structure-Aware SL & Realistic TP1 (bank BEFORE nearest opposing swing high/low!)
-      const lookback = kl15.slice(-36, -1);
+      // Use H1 ATR as primary swing-breathing volatility unit (no more microscopic M15 stops!)
+      const calcAtr = (arr) => {
+        if (!Array.isArray(arr) || arr.length < 15) return 0;
+        let s = 0;
+        for (let i = Math.max(1, arr.length - 14); i < arr.length; i++) {
+          s += Math.max(arr[i].h - arr[i].l, Math.abs(arr[i].h - arr[i - 1].c), Math.abs(arr[i].l - arr[i - 1].c));
+        }
+        return s / 14;
+      };
+      const atr1h = calcAtr(kl1h);
+      const atr15 = calcAtr(kl15);
+      const baseAtr = atr1h > 0 ? atr1h : (atr15 * 1.85);
+      const atr = Math.max(baseAtr, px * (minSlPct / 1.3));
+
+      // Structure-Aware SL & Realistic H1/H4-sized TP1/TP2 (no penny targets!)
+      const lookback = (Array.isArray(kl1h) && kl1h.length >= 20 ? kl1h : kl15).slice(-36, -1);
       const recentSwingHigh = Math.max(...lookback.map(c => c.h));
       const recentSwingLow = Math.min(...lookback.map(c => c.l));
-      const slDist = atr * 1.35;
+      const slDist = Math.min(Math.max(atr * 1.3, px * minSlPct), px * maxSlPct);
       const sl = isBuy ? px - slDist : px + slDist;
 
-      // Safe TP1: aim right before nearest opposing swing liquidity, clamped between 1.1R and 1.65R so trades don't reverse mid-way!
       const rawSwingDist = isBuy ? (recentSwingHigh - px) : (px - recentSwingLow);
       const buffer = atr * 0.15;
-      let tp1Dist = Math.max(slDist * 1.1, slDist * 1.5);
-      if (rawSwingDist > slDist * 0.95) {
-        tp1Dist = Math.min(Math.max(rawSwingDist - buffer, slDist * 1.05), slDist * 1.65);
+      let tp1Dist = slDist * 1.65;
+      if (rawSwingDist > slDist * 1.35) {
+        tp1Dist = Math.min(Math.max(rawSwingDist - buffer, slDist * 1.45), slDist * 2.2);
       }
       const tp1 = isBuy ? px + tp1Dist : px - tp1Dist;
-      const tp2 = isBuy ? px + slDist * 2.4 : px - slDist * 2.4;
+      const tp2 = isBuy ? px + slDist * 3.0 : px - slDist * 3.0;
 
       // Honest, calibrated Confluence Score (NOT a fake win-rate probability!)
       let score = 15;
@@ -5997,7 +6017,7 @@
         ? realChecks.filter((_, idx) => idx !== 1).filter(Boolean).length
         : realChecks.filter(Boolean).length;
       score = Math.round((passedCount / totalChecks) * 100);
-      const grade = (h4Aligned !== false && h1Aligned && score >= 75) ? 'A+ ALIGNED' : (h1Aligned && score >= 55 ? 'VALID SETUP' : 'WAIT · CONFLICT');
+      const grade = (adx < 18) ? 'WAIT · LOW VOL' : ((h4Aligned !== false && h1Aligned && score >= 75) ? 'A+ ALIGNED' : (h1Aligned && score >= 55 ? 'VALID SETUP' : 'WAIT · CONFLICT'));
       const rr1 = (tp1Dist / slDist).toFixed(2);
       return {
         dir: isBuy ? 'BUY' : 'SELL',
@@ -6043,7 +6063,7 @@
           const [r15, r1h, r4h] = await Promise.all([
             fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=15m&limit=60`),
             fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=1h&limit=60`),
-            item.pair === 'BTCUSD' ? fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=4h&limit=60`) : Promise.resolve(null)
+            fetch(`https://api.binance.com/api/v3/klines?symbol=${item.sym}&interval=4h&limit=60`)
           ]);
           if (!r15.ok) return;
           const normB = arr => Array.isArray(arr) ? arr.map(c => ({ o: +c[1], h: +c[2], l: +c[3], c: +c[4] })) : [];
@@ -6071,7 +6091,7 @@
             const [r15, r1h, r4h] = await Promise.all([
               fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/15m/candles?limit=60`, hdr),
               fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/1h/candles?limit=60`, hdr),
-              (pair === 'XAUUSD' || pair === 'EURUSD') ? fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/4h/candles?limit=60`, hdr) : Promise.resolve(null)
+              fetch(`${acctBase}/${encodeURIComponent(sym)}/timeframes/4h/candles?limit=60`, hdr)
             ]);
             if (!r15.ok) return;
             const kl15 = normM(await r15.json());
@@ -6106,12 +6126,13 @@
       const buildItem = (pair, cat, dec, m, isCrypto) => {
         const closed = !isCrypto && wknd;
         const hasLive = Boolean(m && m.live && m.entry > 0);
-        const dir = hasLive ? m.dir : 'WAIT';
+        const lowVol = Boolean(hasLive && m.adx != null && m.adx < 18);
+        const dir = (hasLive && !lowVol) ? m.dir : 'WAIT';
         const px = hasLive ? m.entry : (Number(PAIRS[pair]?.price) || 0);
         return {
           pair, cat, dir,
           tf: 'M15',
-          age: closed ? 'Market Closed (Weekend)' : (hasLive ? 'Live H1+M15 Scan' : 'Waiting for MetaApi Candles'),
+          age: closed ? 'Market Closed (Weekend)' : (hasLive ? (lowVol ? `Low Vol (ADX ${m.adx}) — WAIT` : 'Live H1+M15 Scan') : 'Waiting for MetaApi Candles'),
           conf: closed ? 40 : (hasLive ? m.conf : 0),
           factors: closed ? ['Market Closed', 'Wait Open'] : (hasLive ? m.factors : ['No Live Candles Yet', state.mt5.connected ? 'Tap Refresh' : 'Connect MetaApi']),
           rr: hasLive ? '1:2.0' : '—',
@@ -6995,8 +7016,8 @@
             ? h4Candles.filter(c => c.t > 0 && c.t + 14400000 <= curBar.t)
             : [];
           const res = strat === 'AI Auto-Pick'
-            ? selectAiAutoPickStrategy(slice, { px: curBar.c, tf, rawH4: closedH4 })
-            : evaluateStrategy(strat, slice, { px: curBar.c, tf, rawH4: closedH4 });
+            ? selectAiAutoPickStrategy(slice, { px: curBar.c, tf, rawH4: closedH4, pair })
+            : evaluateStrategy(strat, slice, { px: curBar.c, tf, rawH4: closedH4, pair });
 
           if (!res || !res.qualified || (res.dir !== 'BUY' && res.dir !== 'SELL')) {
             i++;
