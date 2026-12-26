@@ -573,7 +573,7 @@
         <!-- Armed Header -->
         <div class="px-card p-4 space-y-3">
           <div class="flex items-center justify-between">
-            <span id="autoArmedBadge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold tracking-wider">AUTO-EXEC ARMED</span>
+            <span id="autoArmedBadge" class="px-2.5 py-1 rounded-full bg-white/10 text-slate-300 text-[10px] font-bold tracking-wider">STANDBY</span>
             <span class="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
               <span>Live</span>
@@ -1254,11 +1254,11 @@
           <div class="grid grid-cols-2 gap-2.5">
             <div class="px-inner p-3 text-center space-y-1">
               <div class="text-[10px] text-slate-400 uppercase tracking-wider">HTF Bias</div>
-              <div id="resHtfBias" class="text-sm font-bold text-rose-400">Bearish</div>
+              <div id="resHtfBias" class="text-sm font-bold text-slate-400">—</div>
             </div>
             <div class="px-inner p-3 text-center space-y-1">
               <div class="text-[10px] text-slate-400 uppercase tracking-wider">MTF Alignment</div>
-              <div id="resMtfAlign" class="text-sm font-bold text-emerald-400">Yes</div>
+              <div id="resMtfAlign" class="text-sm font-bold text-slate-400">—</div>
             </div>
             <div class="px-inner p-3 text-center space-y-1">
               <div class="text-[10px] text-slate-400 uppercase tracking-wider">LTF Entry Valid</div>
@@ -1308,8 +1308,8 @@
               <span class="text-sm font-bold text-white">Trade Plan</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <span id="resOrderTypeBadge" class="px-2.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[10px] font-bold">SELL LIMIT</span>
-              <span id="resDirBadge" class="px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold">SHORT</span>
+              <span id="resOrderTypeBadge" class="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-slate-300 text-[10px] font-bold">WAIT</span>
+              <span id="resDirBadge" class="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-slate-300 text-[10px] font-bold">—</span>
             </div>
           </div>
 
@@ -1322,12 +1322,12 @@
             <button type="button" onclick="copyTradeLevel('resEntry','Entry')" class="w-full px-inner p-3 relative hover:border-violet-500/40 transition-colors cursor-pointer group">
               <span class="absolute top-2.5 right-3 text-[10px] text-slate-400 group-hover:text-violet-300 flex items-center gap-1"><i data-lucide="copy" class="w-3 h-3"></i>Copy</span>
               <div class="text-[10px] text-slate-400 uppercase tracking-wider">Entry</div>
-              <div id="resEntry" class="text-base font-bold text-white font-mono-num mt-0.5">2686.20</div>
+              <div id="resEntry" class="text-base font-bold text-white font-mono-num mt-0.5">—</div>
             </button>
             <button type="button" onclick="copyTradeLevel('resSL','Stop Loss')" class="w-full rounded-xl p-3 bg-rose-950/20 border border-rose-500/30 relative hover:border-rose-400/60 transition-colors cursor-pointer group">
               <span class="absolute top-2.5 right-3 text-[10px] text-rose-300/80 group-hover:text-rose-200 flex items-center gap-1"><i data-lucide="copy" class="w-3 h-3"></i>Copy</span>
               <div class="text-[10px] text-rose-300 uppercase tracking-wider">Stop Loss</div>
-              <div id="resSL" class="text-base font-bold text-rose-400 font-mono-num mt-0.5">2701.20</div>
+              <div id="resSL" class="text-base font-bold text-rose-400 font-mono-num mt-0.5">—</div>
               <div id="resSlDist" class="text-[10px] text-rose-300/80 font-mono-num mt-0.5">SL Distance: 15.00 pips</div>
             </button>
             <div class="grid grid-cols-2 gap-2">
@@ -1487,7 +1487,7 @@
           </div>
           <div>
             <label class="block text-slate-400 mb-1">Exact MT5 symbol</label>
-            <input id="stratSymInp" type="text" value="BTCUSD" class="w-full bg-[#09090d] border border-white/10 rounded-xl px-3 py-2 text-white font-mono-num" />
+            <input id="stratSymInp" type="text" value="XAUUSD" class="w-full bg-[#09090d] border border-white/10 rounded-xl px-3 py-2 text-white font-mono-num" />
           </div>
           <div id="sbStructuredBox" class="pt-2 border-t border-white/10 space-y-2.5">
             <div class="text-[11px] font-bold text-violet-300 uppercase">Structured Rule Builder</div>
@@ -1695,8 +1695,8 @@
             <option value="XAUUSD" selected>XAUUSD — Gold (1 lot = 100 oz, $1 move = $100/lot)</option>
             <option value="XAGUSD">XAGUSD — Silver (1 lot = 5,000 oz, $0.01 move = $50/lot)</option>
             <option value="BTCUSD">BTCUSD — Bitcoin (1 lot = 1 BTC, $1 move = $1/lot)</option>
-            <option value="ETHUSD">ETHUSD — Ethereum (1 lot = 10 ETH, $1 move = $10/lot)</option>
-            <option value="SOLUSD">SOLUSD — Solana (1 lot = 10 SOL, $1 move = $10/lot)</option>
+            <option value="ETHUSD">ETHUSD — Ethereum (auto-synced from MT5; fallback 10 ETH/lot)</option>
+            <option value="SOLUSD">SOLUSD — Solana (auto-synced from MT5; fallback 10 SOL/lot)</option>
             <option value="US100">US100 — Nasdaq (1 lot = 1 index, 1 pt = $1/lot)</option>
             <option value="US500">US500 — S&amp;P 500 (1 lot = 1 index, 1 pt = $1/lot)</option>
             <option value="FOREX">Forex Majors (1 lot = $10/pip · enter SL in $ risk/move)</option>
@@ -2047,7 +2047,7 @@
           </div>
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Spread (price units)</label>
-            <input id="btSpreadInp" type="number" min="0" step="any" value="12" class="w-full bg-[#181820] border border-white/10 rounded-xl px-2.5 py-2 text-white font-mono-num" />
+            <input id="btSpreadInp" type="number" min="0" step="any" value="15.00" class="w-full bg-[#181820] border border-white/10 rounded-xl px-2.5 py-2 text-white font-mono-num" />
           </div>
           <div>
             <label class="block text-[10px] text-slate-400 mb-1">Comm (\$/lot RT)</label>
@@ -7918,6 +7918,117 @@
       refreshLensChecklist();
       if (window.lucide) lucide.createIcons();
     }, 300);
+
+  
+    // =========================================================================
+    // AUDIT FIX PACK: Spread defaults, MTF consistency, Symbol sync, Send guards,
+    // Dynamic MT5 contract-size labels
+    // =========================================================================
+    const PAIR_DEFAULT_SPREADS = {
+      BTCUSD: 15.00,
+      ETHUSD: 1.50,
+      SOLUSD: 0.05,
+      XAUUSD: 0.25,
+      XAGUSD: 0.03,
+      EURUSD: 0.00015,
+      GBPUSD: 0.00020,
+      USDJPY: 0.020,
+      US100: 1.50,
+      US500: 0.50
+    };
+    function syncBacktestDefaultSpread() {
+      const sel = document.getElementById('btPairSel');
+      const inp = document.getElementById('btSpreadInp');
+      if (!sel || !inp) return;
+      const val = PAIR_DEFAULT_SPREADS[sel.value];
+      if (val !== undefined) inp.value = String(val);
+    }
+    document.getElementById('btPairSel')?.addEventListener('change', syncBacktestDefaultSpread);
+
+    // Auto-sync Strategy Builder symbol when a recognized ticker is typed into the name
+    const ALL_TICKERS_SYNC = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XAUUSD', 'XAGUSD', 'EURUSD', 'GBPUSD', 'USDJPY', 'US100', 'US500'];
+    document.getElementById('stratNameInp')?.addEventListener('input', (e) => {
+      const upper = String(e.target.value || '').toUpperCase();
+      const match = ALL_TICKERS_SYNC.find(t => upper.includes(t));
+      if (match) {
+        const symInp = document.getElementById('stratSymInp');
+        if (symInp) symInp.value = match;
+      }
+    });
+
+    // Strict MTF Alignment consistency guard (Bearish+Downtrend OR Bullish+Uptrend only)
+    function enforceMtfConsistencyUI() {
+      const htfEl = document.getElementById('resHtfBias');
+      const alignEl = document.getElementById('resMtfAlign');
+      const structEl = Array.from(document.querySelectorAll('#analysisResultsBox div, #screen-upload div'))
+        .find(el => el.previousElementSibling && /market structure/i.test(el.previousElementSibling.textContent || ''));
+      if (!htfEl || !alignEl || !structEl) return;
+      const htf = (htfEl.textContent || '').trim().toUpperCase();
+      const st = (structEl.textContent || '').trim().toUpperCase();
+      const isBearHtf = htf.includes('BEAR');
+      const isBullHtf = htf.includes('BULL');
+      const isUp = st.includes('UPTREND') || st.includes('BULL');
+      const isDown = st.includes('DOWNTREND') || st.includes('BEAR');
+      if ((isBearHtf && isUp) || (isBullHtf && isDown)) {
+        alignEl.textContent = 'No (Conflict)';
+        alignEl.className = 'text-sm font-bold text-rose-400';
+      }
+    }
+
+    // Update #pcAsset option labels dynamically once MetaApi provides live SYMBOL_TRADE_CONTRACT_SIZE
+    function syncPcAssetLabelsFromMt5() {
+      const cache = window._metaContractSizes || {};
+      const sel = document.getElementById('pcAsset');
+      if (!sel) return;
+      for (const opt of sel.options) {
+        const sym = opt.value;
+        if (cache[sym] && Number(cache[sym]) > 0) {
+          const cs = Number(cache[sym]);
+          opt.textContent = `${sym} — MT5 Live (1 lot = ${cs} units)`;
+        }
+      }
+    }
+
+    // Disable Send-to-MT5 buttons whenever Entry/SL/TP are missing or non-numeric (<= 0)
+    function parsePositiveNum(txt) {
+      const clean = String(txt || '').replace(/[^0-9.\-]/g, '');
+      const n = parseFloat(clean);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    }
+    function syncSendButtonsState() {
+      const sotdBtn = document.getElementById('sotdSendMt5Btn');
+      if (sotdBtn) {
+        const eOk = parsePositiveNum(document.getElementById('sotdMinEntry')?.textContent) > 0;
+        const slOk = parsePositiveNum(document.getElementById('sotdSL')?.textContent) > 0;
+        const tpOk = parsePositiveNum(document.getElementById('sotdTP1')?.textContent) > 0;
+        const valid = eOk && slOk && tpOk;
+        sotdBtn.disabled = !valid;
+        sotdBtn.style.opacity = valid ? '1' : '0.45';
+        sotdBtn.style.cursor = valid ? 'pointer' : 'not-allowed';
+      }
+      const autoBtn = document.getElementById('sendMt5OrderBtn');
+      if (autoBtn) {
+        const eOk = parsePositiveNum(document.getElementById('mt5EntryInp')?.value) > 0;
+        const slOk = parsePositiveNum(document.getElementById('mt5SlInp')?.value) > 0;
+        const tpOk = parsePositiveNum(document.getElementById('mt5TpInp')?.value) > 0;
+        const valid = eOk && slOk && tpOk;
+        autoBtn.disabled = !valid;
+        autoBtn.style.opacity = valid ? '1' : '0.45';
+        autoBtn.style.cursor = valid ? 'pointer' : 'not-allowed';
+      }
+    }
+
+    setTimeout(() => {
+      syncBacktestDefaultSpread();
+      syncPcAssetLabelsFromMt5();
+      enforceMtfConsistencyUI();
+      syncSendButtonsState();
+    }, 350);
+    setInterval(() => {
+      syncPcAssetLabelsFromMt5();
+      enforceMtfConsistencyUI();
+      syncSendButtonsState();
+    }, 2500);
 
   </script>
 </body>
