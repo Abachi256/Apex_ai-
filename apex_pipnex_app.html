@@ -7691,15 +7691,32 @@
         ? `ARMED (${pair} ${dir}): All checks pass. Competing invalidation: a firm candle close past SL (${m.sl}) flips momentum ${opp} — cancel or stand aside.`
         : `WAITING (${pair}): Blocked by ${reasons.join(', ') || 'missing confirmations'}. Competing idea: if price fails to hold ${m?.entry ? m.entry.toFixed(PAIRS[pair]?.dec ?? 2) : 'structure'}, expect ${opp} liquidity sweep first.`;
     }
+    function normalizeChecklistPair(raw) {
+      let s = String(raw || 'XAUUSD').toUpperCase();
+      if (s.includes(':')) s = s.split(':')[1];
+      s = s.split(/\s+/)[0].replace(/[^A-Z0-9]/g, '');
+      if (s === 'BTCUSDT') return 'BTCUSD';
+      if (s === 'ETHUSDT') return 'ETHUSD';
+      if (s === 'SOLUSDT') return 'SOLUSD';
+      if (s === 'NAS100USD' || s === 'NAS100' || s === 'USTEC') return 'US100';
+      if (s === 'SPX500USD' || s === 'SPX500' || s === 'SPX') return 'US500';
+      return s || 'XAUUSD';
+    }
     function refreshAutoChecklist() {
-      const sym = document.getElementById('autoSymbolSel')?.value || 'XAUUSD';
+      const sym = normalizeChecklistPair(document.getElementById('autoSymbolSel')?.value || 'XAUUSD');
       renderChecklistCard(sym, 'autoChecklistItems', 'autoCompetingText', null);
     }
     function refreshLensChecklist() {
-      const raw = document.getElementById('lensPairSel')?.value || 'XAUUSD';
-      const sym = raw.split(/\s+/)[0].replace(/[^A-Z0-9]/g, '') || 'XAUUSD';
+      const sym = normalizeChecklistPair(document.getElementById('lensPairSel')?.value || 'XAUUSD');
       renderChecklistCard(sym, 'lensChecklistItems', 'lensCompetingText', 'lensChkScore');
     }
+    // Re-sync checklist cards periodically once live candles finish loading
+    setInterval(() => {
+      if (Object.keys(state.pulseLiveMetrics || {}).length > 0) {
+        refreshAutoChecklist();
+        refreshLensChecklist();
+      }
+    }, 8000);
     document.getElementById('autoRefreshChkBtn')?.addEventListener('click', refreshAutoChecklist);
     document.getElementById('autoSymbolSel')?.addEventListener('change', refreshAutoChecklist);
     document.getElementById('lensPairSel')?.addEventListener('change', refreshLensChecklist);
