@@ -736,6 +736,48 @@
             <div>Auto-Trading Engine ready.</div>
           </div>
         </div>
+
+        <!-- PROCESS RISK GUARDRAILS -->
+        <div id="processGuardrailCard" class="px-inner p-3.5 space-y-2.5 text-xs border border-amber-500/25">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-amber-300 flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-4 h-4"></i>
+              <span>Process Risk Guardrails</span>
+            </div>
+            <span id="guardrailStatusBadge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">ARMED</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-[11px]">
+            <label class="block">
+              <span class="text-slate-400 block mb-0.5">Daily Loss %</span>
+              <input id="grDailyLossInp" type="number" min="1" max="50" step="0.5" value="10" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white font-mono-num" />
+            </label>
+            <label class="block">
+              <span class="text-slate-400 block mb-0.5">Max Trades/Day</span>
+              <input id="grMaxTradesInp" type="number" min="1" max="30" step="1" value="5" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white font-mono-num" />
+            </label>
+            <label class="block">
+              <span class="text-slate-400 block mb-0.5">Loss Cooldown</span>
+              <input id="grCooldownMinInp" type="number" min="0" max="720" step="15" value="60" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white font-mono-num" />
+            </label>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+            <span id="grTodayStats">Today: 0 trades · 0 consec. losses</span>
+            <button id="grSaveBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 font-bold">Save Rules</button>
+          </div>
+        </div>
+
+        <!-- CHECKLIST & COMPETING IDEAS (AUTO-TRADING) -->
+        <div id="autoChecklistCard" class="px-inner p-3.5 space-y-2 text-xs border border-violet-500/25">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-violet-300 flex items-center gap-1.5">
+              <i data-lucide="list-checks" class="w-4 h-4"></i>
+              <span>Execution Checklist &amp; Competing Idea</span>
+            </div>
+            <button id="autoRefreshChkBtn" type="button" class="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-slate-300">Refresh</button>
+          </div>
+          <div id="autoChecklistItems" class="grid grid-cols-2 gap-1.5 text-[11px]"></div>
+          <div id="autoCompetingText" class="text-[11px] text-slate-400 bg-[#09090d] rounded-lg p-2 border border-white/5">Waiting for live evaluation...</div>
+        </div>
       </div>
 
       <!-- SAFE TREND-PYRAMIDING REVERSE MARTINGALE & BASKET TP -->
@@ -1447,7 +1489,56 @@
             <label class="block text-slate-400 mb-1">Exact MT5 symbol</label>
             <input id="stratSymInp" type="text" value="BTCUSD" class="w-full bg-[#09090d] border border-white/10 rounded-xl px-3 py-2 text-white font-mono-num" />
           </div>
-          <button id="saveStratBtn" class="w-full py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-semibold">Activate Strategy</button>
+          <div id="sbStructuredBox" class="pt-2 border-t border-white/10 space-y-2.5">
+            <div class="text-[11px] font-bold text-violet-300 uppercase">Structured Rule Builder</div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block">
+                <span class="text-slate-400 block mb-0.5">Base Preset</span>
+                <select id="sbPresetSel" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white">
+                  <option value="SMC">SMC</option>
+                  <option value="APA">APA</option>
+                  <option value="Break &amp; Retest">Break &amp; Retest</option>
+                  <option value="Liquidity Sweep">Liquidity Sweep</option>
+                  <option value="Trend Following">Trend Following</option>
+                  <option value="Scalping">Scalping</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-slate-400 block mb-0.5">Timeframe</span>
+                <select id="sbTfSel" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white">
+                  <option value="15m">15m</option>
+                  <option value="1h">1h</option>
+                  <option value="4h">4h</option>
+                </select>
+              </label>
+              <label class="block">
+                <span class="text-slate-400 block mb-0.5">Risk % / Trade</span>
+                <input id="sbRiskInp" type="number" min="0.25" max="10" step="0.25" value="1" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white font-mono-num" />
+              </label>
+              <label class="block">
+                <span class="text-slate-400 block mb-0.5">TP Method</span>
+                <select id="sbTpSel" class="w-full bg-[#09090d] border border-white/10 rounded-lg px-2 py-1.5 text-white">
+                  <option value="1.5">1:1.5 R:R</option>
+                  <option value="2.0" selected>1:2.0 R:R</option>
+                  <option value="2.5">1:2.5 R:R</option>
+                  <option value="3.0">1:3.0 R:R</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <span class="text-slate-400 block mb-1">Confirmation Filters</span>
+              <div id="sbFilterChips" class="flex flex-wrap gap-1.5 text-[10px]">
+                <label class="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#09090d] border border-white/10 text-slate-200 cursor-pointer"><input type="checkbox" value="HTF" checked class="accent-violet-500" />HTF Align</label>
+                <label class="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#09090d] border border-white/10 text-slate-200 cursor-pointer"><input type="checkbox" value="ADX" checked class="accent-violet-500" />ADX ≥ 18</label>
+                <label class="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#09090d] border border-white/10 text-slate-200 cursor-pointer"><input type="checkbox" value="POI" checked class="accent-violet-500" />OB/FVG Zone</label>
+                <label class="flex items-center gap-1 px-2 py-1 rounded-lg bg-[#09090d] border border-white/10 text-slate-200 cursor-pointer"><input type="checkbox" value="BOS" class="accent-violet-500" />Candle Confirm</label>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="saveStratBtn" class="w-full py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-semibold">Activate Strategy</button>
+            <button id="sbTestBacktestBtn" type="button" class="w-full py-2 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 font-semibold">Test in Backtester</button>
+          </div>
         </div>
       </div>
     </section>
@@ -1465,6 +1556,34 @@
             <button type="button" data-nfilt="HIGH" class="news-filt-btn px-2.5 py-1 rounded-lg text-slate-400">High</button>
           </div>
         </div>
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <button id="newsLoadLiveBtn" type="button" class="px-3 py-1.5 rounded-xl bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[11px] font-bold flex items-center gap-1.5">
+            <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+            <span>Load Live Calendar</span>
+          </button>
+          <span id="newsLiveStatus" class="text-[10px] text-slate-400">Uses free weekly macro feed when reachable</span>
+        </div>
+
+        <details class="px-inner p-3 text-xs">
+          <summary class="cursor-pointer font-bold text-emerald-300 select-none flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Analyze Any Event with Gemini 4 Hydrogen</span>
+          </summary>
+          <div class="grid grid-cols-2 gap-2 mt-2.5">
+            <input id="niTitleInp" type="text" placeholder="Event (e.g. US CPI m/m)" class="col-span-2 bg-[#09090d] border border-white/10 rounded-lg px-2.5 py-2 text-white" />
+            <input id="niCcyInp" type="text" placeholder="Currency (e.g. USD)" value="USD" class="bg-[#09090d] border border-white/10 rounded-lg px-2.5 py-2 text-white" />
+            <select id="niImpactSel" class="bg-[#09090d] border border-white/10 rounded-lg px-2.5 py-2 text-white">
+              <option value="HIGH">High Impact</option>
+              <option value="MEDIUM">Medium Impact</option>
+              <option value="LOW">Low Impact</option>
+            </select>
+            <input id="niForecastInp" type="text" placeholder="Forecast (e.g. 0.3%)" class="bg-[#09090d] border border-white/10 rounded-lg px-2.5 py-2 text-white" />
+            <input id="niPrevInp" type="text" placeholder="Previous (e.g. 0.2%)" class="bg-[#09090d] border border-white/10 rounded-lg px-2.5 py-2 text-white" />
+            <button id="niAnalyzeBtn" type="button" class="col-span-2 py-2 rounded-xl px-btn-primary text-white font-bold">Analyze Event with Gemini</button>
+          </div>
+        </details>
+
+        <div id="newsGeminiOut" class="hidden px-inner p-3.5 space-y-2 text-xs border border-violet-500/35"></div>
         <div id="fullNewsList" class="space-y-2.5"></div>
       </div>
 
@@ -1793,6 +1912,15 @@
             </div>
           </div>
 
+          <div id="lensChecklistCard" class="px-inner p-3 space-y-2 text-xs border border-violet-500/25">
+            <div class="flex items-center justify-between">
+              <div class="text-[10px] font-bold text-violet-300 uppercase">Checklist &amp; Competing Idea</div>
+              <span id="lensChkScore" class="text-[10px] font-mono-num text-slate-400">—</span>
+            </div>
+            <div id="lensChecklistItems" class="grid grid-cols-2 gap-1.5 text-[11px]"></div>
+            <div id="lensCompetingText" class="text-[11px] text-slate-400 bg-[#09090d] rounded-lg p-2 border border-white/5">Run Trade Lens analysis to see invalidation &amp; competing scenario.</div>
+          </div>
+
           <div class="px-inner p-3 space-y-1 text-xs">
             <div class="text-[10px] font-bold text-amber-300 uppercase">Event Risk &amp; Macro News (PPI/CPI/GDP/FOMC/NFP)</div>
             <div id="lensNewsRisk" class="text-[11px] text-slate-300">Checking macro calendar...</div>
@@ -1939,11 +2067,24 @@
           <input id="btCentMode" type="checkbox" checked class="w-4 h-4 accent-emerald-500" />
         </label>
 
-        <button id="btRunBtn" type="button" class="w-full py-3 rounded-xl px-btn-primary text-white font-bold text-xs flex items-center justify-center gap-2">
-          <i data-lucide="play" class="w-4 h-4"></i>
-          <span>Run Backtest on Real Candles</span>
-        </button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button id="btRunBtn" type="button" class="w-full py-3 rounded-xl px-btn-primary text-white font-bold text-xs flex items-center justify-center gap-2">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span>Run Backtest on Real Candles</span>
+          </button>
+          <button id="btCompareBtn" type="button" class="w-full py-3 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-violet-200 font-bold text-xs flex items-center justify-center gap-2">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+            <span>Compare All Strategies</span>
+          </button>
+        </div>
         <div id="btStatusMsg" class="text-[11px] text-slate-400"></div>
+        <div id="btCompareCard" class="hidden px-inner p-3 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <div class="font-bold text-emerald-300">Strategy Comparison</div>
+            <span id="btCompareMeta" class="text-[10px] text-slate-400"></span>
+          </div>
+          <div id="btCompareRows" class="overflow-x-auto"></div>
+        </div>
       </div>
 
       <div id="btResultsBox" class="hidden space-y-3">
@@ -1985,13 +2126,38 @@
               <p class="text-[11px] text-slate-400">Saved locally on your phone · Track real win rate &amp; drawdown</p>
             </div>
           </div>
-          <button id="jrnExportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
-            <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-400"></i>
-            <span>CSV</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button id="jrnSyncMt5Btn" type="button" class="px-3 py-1.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-500/40 text-[11px] font-semibold text-violet-200 flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Sync MT5 Deals</span>
+            </button>
+            <button id="jrnExportBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-semibold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>CSV</span>
+            </button>
+          </div>
         </div>
 
         <div id="jrnKpiGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono-num"></div>
+        <div id="jrnSyncStatus" class="hidden text-[11px] text-violet-300 px-1"></div>
+
+        <!-- Performance Breakdown by Pair / Strategy / Session -->
+        <div id="jrnBreakdownCard" class="px-inner p-3 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="font-bold text-slate-200 flex items-center gap-1.5">
+              <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <span>Performance Breakdown</span>
+            </div>
+            <div class="flex bg-[#09090d] p-0.5 rounded-lg border border-white/10 text-[10px] font-bold">
+              <button type="button" data-jgrp="pair" class="jrn-grp-btn px-2 py-0.5 rounded bg-violet-600 text-white">Pair</button>
+              <button type="button" data-jgrp="strategy" class="jrn-grp-btn px-2 py-0.5 rounded text-slate-400">Strategy</button>
+              <button type="button" data-jgrp="session" class="jrn-grp-btn px-2 py-0.5 rounded text-slate-400">Session</button>
+            </div>
+          </div>
+          <div id="jrnBreakdownRows" class="space-y-1.5 text-[11px] font-mono-num text-slate-300">
+            <div class="text-slate-500">Log or sync closed trades to see breakdown.</div>
+          </div>
+        </div>
 
         <!-- Manual Add Trade -->
         <details class="px-inner p-3 text-xs">
@@ -7290,6 +7456,451 @@
       toast('Exported ApexAI_Trade_Journal.csv', 'emerald');
     });
     renderJournal();
+
+  
+    // =========================================================================
+    // APEX V2 UPGRADE SUITE (7 Upgrades — Phone-First, $0 Free Tier)
+    // 1. MT5 Closed Deal Auto-Import -> Journal
+    // 2. Journal Performance Breakdown (Pair / Strategy / Session)
+    // 3. Checklist & Competing Ideas Card (Auto-Trading & Trade Lens)
+    // 4. Structured Strategy Builder -> Backtester Pipeline
+    // 5. Side-by-Side Backtester Strategy Comparison
+    // 6. Process Risk Guardrails (Daily Loss %, Max Trades/Day, Loss Cooldown)
+    // 7. Live NewsIQ Calendar + Honest Gemini 4 Hydrogen Event Analysis
+    // =========================================================================
+
+    // --- Helper: Determine trading session from timestamp (UTC) ---
+    function getTradingSession(ts) {
+      const d = ts ? new Date(ts) : new Date();
+      const h = isNaN(d.getTime()) ? 12 : d.getUTCHours();
+      if (h >= 13 && h < 21) return 'New York';
+      if (h >= 7 && h < 13) return 'London';
+      return 'Asian';
+    }
+
+    // --- UPGRADE 1: Auto-import closed MT5 deals into Journal via MetaApi ---
+    async function syncMt5DealsToJournal() {
+      const stEl = document.getElementById('jrnSyncStatus');
+      const setSt = (msg, cls = 'text-violet-300') => {
+        if (!stEl) return;
+        stEl.classList.remove('hidden');
+        stEl.className = `text-[11px] px-1 ${cls}`;
+        stEl.textContent = msg;
+      };
+      if (state.mt5.mode !== 'metaapi' || !state.mt5.metaToken || !state.mt5.metaAccountId) {
+        setSt('Connect MetaApi Cloud in Settings first to auto-import closed deals.', 'text-amber-300');
+        return;
+      }
+      setSt('Syncing closed deals from MetaApi Cloud (last 30 days)...');
+      try {
+        const endIso = new Date().toISOString();
+        const startIso = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
+        const base = metaApiClientBase(state.mt5.metaRegion || 'london');
+        const url = `${base}/users/current/accounts/${encodeURIComponent(state.mt5.metaAccountId)}/history-deals/time/${encodeURIComponent(startIso)}/${encodeURIComponent(endIso)}`;
+        const r = await fetch(url, { headers: { 'Accept': 'application/json', 'auth-token': state.mt5.metaToken } });
+        if (!r.ok) throw new Error(`MetaApi deals HTTP ${r.status}`);
+        const data = await r.json();
+        const deals = Array.isArray(data) ? data : (Array.isArray(data?.deals) ? data.deals : []);
+        const closed = deals.filter(d => d && (d.entryType === 'DEAL_ENTRY_OUT' || d.entryType === 'DEAL_ENTRY_OUT_BY' || d.entryType === 'DEAL_ENTRY_INOUT') && d.symbol);
+        if (!Array.isArray(state.journal)) state.journal = [];
+        const existingIds = new Set(state.journal.map(x => String(x.mt5DealId || '')));
+        let added = 0;
+        for (const d of closed) {
+          const id = String(d.id || d.orderId || `${d.symbol}_${d.time}`);
+          if (existingIds.has(id)) continue;
+          const profit = (Number(d.profit) || 0) + (Number(d.commission) || 0) + (Number(d.swap) || 0);
+          const outcome = profit > 0.01 ? 'WIN' : (profit < -0.01 ? 'LOSS' : 'BE');
+          const dir = String(d.type || '').includes('SELL') ? 'BUY' : 'SELL'; // closing deal is opposite of entry
+          state.journal.unshift({
+            id: 'mt5_' + id,
+            mt5DealId: id,
+            pair: String(d.symbol).toUpperCase().replace(/[^A-Z0-9]/g, ''),
+            dir,
+            strategy: 'MT5 Live',
+            lots: Number(d.volume) || 0.01,
+            entry: Number(d.price) || 0,
+            exit: Number(d.price) || 0,
+            pnl: Number(profit.toFixed(2)),
+            outcome,
+            session: getTradingSession(d.time),
+            date: d.time ? new Date(d.time).toISOString().slice(0, 16).replace('T', ' ') : new Date().toISOString().slice(0, 16).replace('T', ' '),
+            note: `Auto-imported MetaApi deal #${id}`
+          });
+          existingIds.add(id);
+          added++;
+        }
+        saveJournal();
+        renderJournal();
+        renderJournalBreakdown();
+        setSt(`Synced ${closed.length} closed deals (${added} new added).`, 'text-emerald-300');
+        toast(`Imported ${added} new MT5 deals`, added > 0 ? 'emerald' : 'violet');
+      } catch (e) {
+        setSt(`Sync failed: ${e.message}`, 'text-rose-300');
+      }
+    }
+    document.getElementById('jrnSyncMt5Btn')?.addEventListener('click', syncMt5DealsToJournal);
+
+    // --- UPGRADE 2: Journal Performance Breakdown (Pair / Strategy / Session) ---
+    window._jrnBreakdownGroup = 'pair';
+    function renderJournalBreakdown() {
+      const box = document.getElementById('jrnBreakdownRows');
+      if (!box) return;
+      const list = Array.isArray(state.journal) ? state.journal : [];
+      if (!list.length) {
+        box.innerHTML = '<div class="text-slate-500">Log or sync closed trades to see breakdown.</div>';
+        return;
+      }
+      const grp = window._jrnBreakdownGroup || 'pair';
+      const buckets = {};
+      for (const t of list) {
+        const key = grp === 'pair'
+          ? (String(t.pair || 'OTHER').toUpperCase())
+          : grp === 'strategy'
+            ? (String(t.strategy || t.strat || 'Manual').trim() || 'Manual')
+            : (String(t.session || getTradingSession(t.date || t.ts)));
+        if (!buckets[key]) buckets[key] = { key, trades: 0, wins: 0, losses: 0, pnl: 0, gWin: 0, gLoss: 0 };
+        const b = buckets[key];
+        b.trades++;
+        const pnl = Number(t.pnl) || 0;
+        b.pnl += pnl;
+        if (pnl > 0) b.gWin += pnl;
+        else if (pnl < 0) b.gLoss += Math.abs(pnl);
+        const out = String(t.outcome || '').toUpperCase();
+        if (out === 'WIN' || (!out && pnl > 0)) b.wins++;
+        else if (out === 'LOSS' || (!out && pnl < 0)) b.losses++;
+      }
+      const rows = Object.values(buckets).sort((a, b) => b.pnl - a.pnl);
+      box.innerHTML = rows.map(b => {
+        const dec = b.wins + b.losses;
+        const wr = dec > 0 ? ((b.wins / dec) * 100).toFixed(0) + '%' : '—';
+        const pf = b.gLoss > 0 ? (b.gWin / b.gLoss).toFixed(2) : (b.gWin > 0 ? '∞' : '—');
+        const pCls = b.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        return `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#09090d] border border-white/5">
+          <span class="font-bold text-slate-100 truncate max-w-[110px]">${escapeHtml(b.key)}</span>
+          <span class="text-slate-400">${b.trades}T · ${wr}</span>
+          <span class="text-violet-300">PF ${pf}</span>
+          <span class="font-bold ${pCls}">${b.pnl >= 0 ? '+' : ''}$${b.pnl.toFixed(2)}</span>
+        </div>`;
+      }).join('');
+    }
+    document.querySelectorAll('.jrn-grp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        window._jrnBreakdownGroup = btn.dataset.jgrp || 'pair';
+        document.querySelectorAll('.jrn-grp-btn').forEach(b => {
+          b.className = b === btn
+            ? 'jrn-grp-btn px-2 py-0.5 rounded bg-violet-600 text-white'
+            : 'jrn-grp-btn px-2 py-0.5 rounded text-slate-400';
+        });
+        renderJournalBreakdown();
+      });
+    });
+    const _origRenderJournal = typeof renderJournal === 'function' ? renderJournal : null;
+    if (_origRenderJournal) {
+      const wrappedRenderJournal = function() {
+        _origRenderJournal();
+        renderJournalBreakdown();
+      };
+      renderJournal = wrappedRenderJournal;
+    }
+
+    // --- UPGRADE 6: Process Risk Guardrails (Daily Loss %, Max Trades/Day, Loss Cooldown) ---
+    function getGuardrailCfg() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('apex_process_guardrails') || '{}');
+        return {
+          dailyLossPct: Math.max(1, Number(saved.dailyLossPct) || 10),
+          maxTradesDay: Math.max(1, Number(saved.maxTradesDay) || 5),
+          cooldownMin: Math.max(0, Number(saved.cooldownMin ?? 60))
+        };
+      } catch (e) {
+        return { dailyLossPct: 10, maxTradesDay: 5, cooldownMin: 60 };
+      }
+    }
+    function syncGuardrailUI() {
+      const cfg = getGuardrailCfg();
+      const dl = document.getElementById('grDailyLossInp');
+      const mt = document.getElementById('grMaxTradesInp');
+      const cd = document.getElementById('grCooldownMinInp');
+      if (dl) dl.value = cfg.dailyLossPct;
+      if (mt) mt.value = cfg.maxTradesDay;
+      if (cd) cd.value = cfg.cooldownMin;
+      if (window.pyramidManager) window.pyramidManager.dailyLossLimitPct = cfg.dailyLossPct;
+
+      const today = new Date().toISOString().slice(0, 10);
+      const list = (Array.isArray(state.journal) ? state.journal : []).filter(t => String(t.date || '').startsWith(today));
+      let consecLosses = 0;
+      for (const t of list) {
+        if (String(t.outcome || '').toUpperCase() === 'LOSS' || (Number(t.pnl) || 0) < 0) consecLosses++;
+        else break;
+      }
+      const stTxt = document.getElementById('grTodayStats');
+      if (stTxt) stTxt.textContent = `Today: ${list.length}/${cfg.maxTradesDay} trades · ${consecLosses} consec. losses`;
+      const badge = document.getElementById('guardrailStatusBadge');
+      const halted = list.length >= cfg.maxTradesDay || (consecLosses >= 2 && cfg.cooldownMin > 0);
+      if (badge) {
+        badge.textContent = halted ? (list.length >= cfg.maxTradesDay ? 'MAX TRADES HIT' : 'COOLDOWN') : 'ARMED';
+        badge.className = halted
+          ? 'px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold'
+          : 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold';
+      }
+      return { cfg, tradesToday: list.length, consecLosses, halted };
+    }
+    document.getElementById('grSaveBtn')?.addEventListener('click', () => {
+      const cfg = {
+        dailyLossPct: Math.max(1, Math.min(50, Number(document.getElementById('grDailyLossInp')?.value) || 10)),
+        maxTradesDay: Math.max(1, Math.min(30, Number(document.getElementById('grMaxTradesInp')?.value) || 5)),
+        cooldownMin: Math.max(0, Math.min(720, Number(document.getElementById('grCooldownMinInp')?.value) || 60))
+      };
+      try { localStorage.setItem('apex_process_guardrails', JSON.stringify(cfg)); } catch (e) {}
+      if (window.pyramidManager) window.pyramidManager.dailyLossLimitPct = cfg.dailyLossPct;
+      syncGuardrailUI();
+      toast(`Guardrails saved: ${cfg.dailyLossPct}% loss · ${cfg.maxTradesDay} trades/day`, 'emerald');
+    });
+
+    // --- UPGRADE 3: Checklist & Competing Ideas Card (Auto-Trading & Trade Lens) ---
+    function renderChecklistCard(pair, itemsElId, textElId, scoreElId) {
+      const box = document.getElementById(itemsElId);
+      const txtEl = document.getElementById(textElId);
+      if (!box || !txtEl) return;
+      const m = state.pulseLiveMetrics?.[pair];
+      const gr = syncGuardrailUI();
+      const checks = [
+        { lbl: 'HTF Aligned', ok: Boolean(m && m.h1Aligned !== false && m.h4Aligned !== false) },
+        { lbl: `ADX ≥ 18 (${m?.adx ?? '—'})`, ok: Boolean(m && m.adx >= 18) },
+        { lbl: 'Live Candles', ok: Boolean(m && m.live) },
+        { lbl: 'SL Present', ok: Boolean(m && m.sl > 0 && m.entry > 0) },
+        { lbl: 'R:R ≥ 1.5', ok: Boolean(m && Number(m.rr1) >= 1.5) },
+        { lbl: 'Guardrails OK', ok: !gr.halted }
+      ];
+      const passed = checks.filter(c => c.ok).length;
+      if (scoreElId && document.getElementById(scoreElId)) {
+        document.getElementById(scoreElId).textContent = `${passed}/${checks.length} Passed`;
+      }
+      box.innerHTML = checks.map(c => `<div class="px-2 py-1 rounded-lg border text-[10px] font-semibold flex items-center justify-between ${c.ok ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/10 border-rose-500/25 text-rose-300'}"><span>${escapeHtml(c.lbl)}</span><span>${c.ok ? '✓' : '✕'}</span></div>`).join('');
+      const dir = m?.dir || 'WAIT';
+      const opp = dir === 'BUY' ? 'SELL' : 'BUY';
+      const reasons = [];
+      if (!m?.live) reasons.push('no live candles yet');
+      else {
+        if (m.h4Aligned === false) reasons.push('H4 disagrees');
+        if (m.h1Aligned === false) reasons.push('H1 disagrees');
+        if (m.adx != null && m.adx < 18) reasons.push(`flat market (ADX ${m.adx})`);
+        if (gr.halted) reasons.push('process guardrail active');
+      }
+      txtEl.textContent = passed === checks.length
+        ? `ARMED (${pair} ${dir}): All checks pass. Competing invalidation: a firm candle close past SL (${m.sl}) flips momentum ${opp} — cancel or stand aside.`
+        : `WAITING (${pair}): Blocked by ${reasons.join(', ') || 'missing confirmations'}. Competing idea: if price fails to hold ${m?.entry ? m.entry.toFixed(PAIRS[pair]?.dec ?? 2) : 'structure'}, expect ${opp} liquidity sweep first.`;
+    }
+    function refreshAutoChecklist() {
+      const sym = document.getElementById('autoSymbolSel')?.value || 'XAUUSD';
+      renderChecklistCard(sym, 'autoChecklistItems', 'autoCompetingText', null);
+    }
+    function refreshLensChecklist() {
+      const raw = document.getElementById('lensPairSel')?.value || 'XAUUSD';
+      const sym = raw.split(/\s+/)[0].replace(/[^A-Z0-9]/g, '') || 'XAUUSD';
+      renderChecklistCard(sym, 'lensChecklistItems', 'lensCompetingText', 'lensChkScore');
+    }
+    document.getElementById('autoRefreshChkBtn')?.addEventListener('click', refreshAutoChecklist);
+    document.getElementById('autoSymbolSel')?.addEventListener('change', refreshAutoChecklist);
+    document.getElementById('lensPairSel')?.addEventListener('change', refreshLensChecklist);
+
+    // --- UPGRADE 4: Structured Strategy Builder -> Backtester Link ---
+    document.getElementById('sbTestBacktestBtn')?.addEventListener('click', () => {
+      const preset = document.getElementById('sbPresetSel')?.value || 'SMC';
+      const tf = document.getElementById('sbTfSel')?.value || '15m';
+      const risk = Math.max(0.25, Number(document.getElementById('sbRiskInp')?.value) || 1);
+      const tp = document.getElementById('sbTpSel')?.value || '2.0';
+      const sym = (document.getElementById('stratSymInp')?.value || 'BTCUSD').trim().toUpperCase();
+      const filters = Array.from(document.querySelectorAll('#sbFilterChips input:checked')).map(el => el.value);
+      try { localStorage.setItem('apex_custom_strategy_cfg', JSON.stringify({ preset, tf, risk, tp, sym, filters })); } catch (e) {}
+
+      const btPair = document.getElementById('btPairSel');
+      const btTf = document.getElementById('btTfSel');
+      const btStrat = document.getElementById('btStratSel');
+      const btRisk = document.getElementById('btRiskInp');
+      if (btPair && PAIRS[sym]) btPair.value = sym;
+      if (btTf) btTf.value = tf;
+      if (btStrat) btStrat.value = preset;
+      if (btRisk) btRisk.value = risk;
+
+      if (typeof switchScreen === 'function') switchScreen('backtest');
+      toast(`Loaded ${preset} (${tf}, ${risk}% risk) into Backtester`, 'emerald');
+    });
+
+    // --- UPGRADE 5: Side-by-Side Backtester Strategy Comparison ---
+    document.getElementById('btCompareBtn')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btCompareBtn');
+      const card = document.getElementById('btCompareCard');
+      const meta = document.getElementById('btCompareMeta');
+      const rowsBox = document.getElementById('btCompareRows');
+      const statusEl = document.getElementById('btStatusMsg');
+      if (!btn || !card || !rowsBox) return;
+
+      const pair = document.getElementById('btPairSel')?.value || 'BTCUSD';
+      const tf = document.getElementById('btTfSel')?.value || '15m';
+      const startBal = Math.max(1, Number(document.getElementById('btBalInp')?.value) || 20);
+      const riskPct = Math.max(0.1, Number(document.getElementById('btRiskInp')?.value) || 1);
+      const limit = Math.max(80, Math.min(500, Number(document.getElementById('btBarsInp')?.value) || 300));
+      const spread = Math.max(0, Number(document.getElementById('btSpreadInp')?.value) || 0);
+      const commPerLot = Math.max(0, Number(document.getElementById('btCommInp')?.value) || 0);
+      const slip = Math.max(0, Number(document.getElementById('btSlipInp')?.value) || 0);
+      const isCent = !!document.getElementById('btCentMode')?.checked;
+
+      const stratList = ['SMC', 'APA', 'Break & Retest', 'Liquidity Sweep', 'Trend Following', 'Scalping'];
+      btn.disabled = true;
+      card.classList.remove('hidden');
+      rowsBox.innerHTML = '<div class="text-slate-400">Running all 6 strategies on real candles...</div>';
+      try {
+        const { source, candles } = await fetchBacktestCandles(pair, tf, limit);
+        let h4Candles = [];
+        try {
+          const h4Res = await fetchBacktestCandles(pair, '4h', 120);
+          h4Candles = Array.isArray(h4Res?.candles) ? h4Res.candles : [];
+        } catch (e) {}
+        if (meta) meta.textContent = `${source} · ${candles.length} bars`;
+
+        const results = [];
+        for (const strat of stratList) {
+          let equity = startBal, peak = startBal, maxDd = 0, wins = 0, gWin = 0, gLoss = 0, trades = 0;
+          let i = 40;
+          while (i < candles.length - 2) {
+            const slice = candles.slice(Math.max(0, i - 60), i + 1);
+            const cur = candles[i];
+            const closedH4 = (h4Candles.length && cur.t > 0) ? h4Candles.filter(c => c.t > 0 && c.t + 14400000 <= cur.t) : [];
+            const res = evaluateStrategy(strat, slice, { px: cur.c, tf, rawH4: closedH4, pair });
+            if (!res || !res.qualified || (res.dir !== 'BUY' && res.dir !== 'SELL')) { i++; continue; }
+            const isBuy = res.dir === 'BUY';
+            const fill = candles[i + 1];
+            const entryPx = isBuy ? (fill.o + spread / 2 + slip) : (fill.o - spread / 2 - slip);
+            const slDist = Math.abs(res.entry - res.sl), tpDist = Math.abs(res.tp - res.entry);
+            if (!(slDist > 0) || !(tpDist > 0)) { i++; continue; }
+            const slPx = isBuy ? entryPx - slDist : entryPx + slDist;
+            const tpPx = isBuy ? entryPx + tpDist : entryPx - tpDist;
+            const effContract = isCent ? getInstrumentContractSize(pair, entryPx) / 100 : getInstrumentContractSize(pair, entryPx);
+            const lots = Math.max(0.01, Math.floor((equity * (riskPct / 100)) / (slDist * effContract) * 100) / 100);
+            let exitPx = candles[Math.min(candles.length - 1, i + 25)].c, endIdx = Math.min(candles.length - 1, i + 25);
+            for (let j = i + 1; j <= Math.min(candles.length - 1, i + 30); j++) {
+              const b = candles[j];
+              if (isBuy && b.l <= slPx) { exitPx = slPx; endIdx = j; break; }
+              if (isBuy && b.h >= tpPx) { exitPx = tpPx; endIdx = j; break; }
+              if (!isBuy && b.h >= slPx) { exitPx = slPx; endIdx = j; break; }
+              if (!isBuy && b.l <= tpPx) { exitPx = tpPx; endIdx = j; break; }
+            }
+            const rawPnl = (isBuy ? (exitPx - entryPx) : (entryPx - exitPx)) * effContract * lots - (commPerLot * lots);
+            equity += rawPnl;
+            if (equity > peak) peak = equity;
+            const dd = peak > 0 ? ((peak - equity) / peak) * 100 : 0;
+            if (dd > maxDd) maxDd = dd;
+            trades++;
+            if (rawPnl > 0) { wins++; gWin += rawPnl; } else gLoss += Math.abs(rawPnl);
+            i = endIdx + 1;
+          }
+          const wr = trades > 0 ? ((wins / trades) * 100).toFixed(0) + '%' : '—';
+          const pf = gLoss > 0 ? (gWin / gLoss).toFixed(2) : (gWin > 0 ? '∞' : '—');
+          results.push({ strat, trades, wr, pnl: equity - startBal, dd: maxDd, pf });
+        }
+        results.sort((a, b) => b.pnl - a.pnl);
+        rowsBox.innerHTML = `<table class="w-full text-[11px] font-mono-num">
+          <thead><tr class="text-slate-400 border-b border-white/10"><th class="text-left py-1">Strategy</th><th class="text-right py-1">T</th><th class="text-right py-1">WR</th><th class="text-right py-1">PF</th><th class="text-right py-1">DD%</th><th class="text-right py-1">P&amp;L</th><th class="text-right py-1"></th></tr></thead>
+          <tbody>${results.map(r => `<tr class="border-b border-white/5">
+            <td class="py-1.5 font-sans font-semibold text-slate-100">${escapeHtml(r.strat)}</td>
+            <td class="text-right py-1.5 text-slate-300">${r.trades}</td>
+            <td class="text-right py-1.5 text-slate-300">${r.wr}</td>
+            <td class="text-right py-1.5 text-violet-300">${r.pf}</td>
+            <td class="text-right py-1.5 text-amber-300">${r.dd.toFixed(1)}%</td>
+            <td class="text-right py-1.5 font-bold ${r.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${r.pnl >= 0 ? '+' : ''}$${r.pnl.toFixed(2)}</td>
+            <td class="text-right py-1.5"><button type="button" onclick="document.getElementById('btStratSel').value='${r.strat.replace(/'/g, "\\'")}';toast('Selected ${r.strat}','emerald');" class="px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-200 text-[10px]">Use</button></td>
+          </tr>`).join('')}</tbody>
+        </table>`;
+        if (statusEl) statusEl.textContent = `Compared 6 strategies on ${source}.`;
+      } catch (e) {
+        rowsBox.innerHTML = `<div class="text-rose-300">${escapeHtml(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // --- UPGRADE 7: Live NewsIQ Calendar + Honest Gemini 4 Hydrogen Analysis ---
+    window.analyzeNewsWithGemini = async function(title, ccy, impact, forecast, prev) {
+      const out = document.getElementById('newsGeminiOut');
+      if (!out) return;
+      out.classList.remove('hidden');
+      if (!state.geminiKey) {
+        out.innerHTML = '<div class="text-amber-300">Add your free Gemini API Key in Settings to analyze macro events.</div>';
+        return;
+      }
+      out.innerHTML = `<div class="text-violet-300">Analyzing "${escapeHtml(title)}" with Gemini 4 Hydrogen...</div>`;
+      const prompt = `You are a concise, honest institutional FX & gold macro analyst. Analyze this scheduled event with NO fake probability percentages:\nEvent: ${title}\nCurrency: ${ccy}\nImpact: ${impact}\nForecast: ${forecast || 'N/A'}\nPrevious: ${prev || 'N/A'}\n\nReturn exactly 4 short bullet sections:\n- Bullish Scenario (what surprise pushes ${ccy} / USD pairs / Gold up)\n- Bearish Scenario (what surprise pushes them down)\n- Volatility & Spread Risk (what to watch right at release)\n- Practical Verdict (Wait for spread normalization vs. fade/follow structure — NO win-rate promises)`;
+      const res = await callGeminiWithFallback({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.4, maxOutputTokens: 500 }
+      });
+      if (!res.ok) {
+        out.innerHTML = `<div class="text-rose-300">Gemini error: ${escapeHtml(res.error || 'Request failed')}</div>`;
+        return;
+      }
+      const txt = res.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || 'No analysis returned.';
+      out.innerHTML = `<div class="flex items-center justify-between"><span class="font-bold text-violet-300">NewsIQ · ${escapeHtml(title)} (${escapeHtml(ccy)})</span><span class="text-[10px] text-emerald-300">${escapeHtml(res.model || 'Gemini')}</span></div><div class="whitespace-pre-wrap text-slate-200 leading-relaxed">${escapeHtml(txt)}</div>`;
+    };
+
+    document.getElementById('niAnalyzeBtn')?.addEventListener('click', () => {
+      const title = document.getElementById('niTitleInp')?.value.trim();
+      if (!title) { toast('Enter an event name first', 'rose'); return; }
+      analyzeNewsWithGemini(
+        title,
+        document.getElementById('niCcyInp')?.value.trim() || 'USD',
+        document.getElementById('niImpactSel')?.value || 'HIGH',
+        document.getElementById('niForecastInp')?.value.trim(),
+        document.getElementById('niPrevInp')?.value.trim()
+      );
+    });
+
+    document.getElementById('newsLoadLiveBtn')?.addEventListener('click', async () => {
+      const st = document.getElementById('newsLiveStatus');
+      const listBox = document.getElementById('fullNewsList');
+      if (st) st.textContent = 'Fetching live weekly macro calendar...';
+      try {
+        const r = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const arr = await r.json();
+        if (!Array.isArray(arr) || !arr.length) throw new Error('Empty feed');
+        const relevant = arr.filter(e => ['USD', 'EUR', 'GBP', 'JPY', 'ALL'].includes(String(e.country || '').toUpperCase())).slice(0, 20);
+        if (listBox) {
+          listBox.innerHTML = relevant.map(e => {
+            const imp = String(e.impact || 'Low').toUpperCase();
+            const impCls = imp === 'HIGH' ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : (imp === 'MEDIUM' ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-slate-500/20 text-slate-300 border-white/10');
+            const dt = e.date ? new Date(e.date).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+            const tEsc = escapeHtml(e.title || 'Event');
+            const fEsc = escapeHtml(e.forecast || '—');
+            const pEsc = escapeHtml(e.previous || '—');
+            const cEsc = escapeHtml(e.country || 'USD');
+            return `<div class="px-inner p-3 space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-white truncate">${tEsc}</span>
+                <span class="px-1.5 py-0.5 rounded border text-[9px] font-bold shrink-0 ${impCls}">${imp} · ${cEsc}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 flex items-center justify-between">
+                <span>${dt}</span>
+                <span>Fcst: ${fEsc} · Prev: ${pEsc}</span>
+              </div>
+              <button type="button" onclick="analyzeNewsWithGemini('${String(e.title||'').replace(/'/g,"\\'")}', '${cEsc}', '${imp}', '${fEsc}', '${pEsc}')" class="w-full mt-1 py-1.5 rounded-lg bg-violet-500/20 border border-violet-500/40 text-violet-200 text-[11px] font-semibold">Analyze with Gemini</button>
+            </div>`;
+          }).join('');
+        }
+        if (st) st.textContent = `Loaded ${relevant.length} live events ✓`;
+      } catch (err) {
+        if (st) st.textContent = 'Feed blocked by browser CORS — use the manual Gemini analyzer below.';
+      }
+    });
+
+    // Init upgrade suite UI
+    setTimeout(() => {
+      syncGuardrailUI();
+      renderJournalBreakdown();
+      refreshAutoChecklist();
+      refreshLensChecklist();
+      if (window.lucide) lucide.createIcons();
+    }, 300);
 
   </script>
 </body>
